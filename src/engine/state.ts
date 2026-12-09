@@ -63,8 +63,8 @@ export function createInitialGameState(chefName = '阿火主厨', restaurantName
     scavBoxTimer: 0,
     scavBoxTier: 'none',
 
-    stash: { cols: 10, rows: 6, items: [] },
-    secureBox: { cols: 2, rows: 2, items: [] },
+    stash: { cols: 12, rows: 18, items: [] },
+    secureBox: { cols: 4, rows: 4, items: [] },
 
     unlockedRecipes: [
       'cn_tomato_egg',
@@ -487,33 +487,12 @@ export function upgradeHideoutModule(state: GameState, moduleId: HideoutModuleId
   if (state.money < next.costMoney) {
     return { ok: false, msg: `资金不足（需要 ¥${next.costMoney}）` };
   }
-  for (const req of next.reqItems) {
-    if (countItemInState(state, req.itemId) < req.qty) {
-      const itemName = ITEMS[req.itemId]?.name || req.itemId;
-      return { ok: false, msg: `缺少升级材料：${itemName} ×${req.qty}` };
-    }
-  }
 
   state.money -= next.costMoney;
-  for (const req of next.reqItems) {
-    consumeItemFromState(state, req.itemId, req.qty);
-  }
   state.hideout[moduleId] = cur + 1;
-
-  // Apply cold storage container expansion immediately
-  if (moduleId === 'cold_storage') {
-    const newLv = state.hideout.cold_storage;
-    const rowsByLv = [6, 8, 10, 12, 14];
-    state.stash.rows = rowsByLv[newLv] || 14;
-    if (newLv >= 2 && state.secureBox.cols < 3) {
-      state.secureBox.cols = 3;
-      state.secureBox.rows = 2;
-    }
-    if (newLv >= 4) {
-      state.secureBox.cols = 3;
-      state.secureBox.rows = 3;
-    }
-  }
+  // Auto-keep pantry spacious so players never fight Tetris grids!
+  if (state.stash.rows < 18) state.stash.rows = 18;
+  if (state.stash.cols < 12) state.stash.cols = 12;
 
   grantSkillXp(state, 'hideout', 45 + cur * 25);
   grantPlayerXp(state, 90 + cur * 60);
@@ -521,14 +500,14 @@ export function upgradeHideoutModule(state: GameState, moduleId: HideoutModuleId
   syncMichelinStars(state);
   checkAchievements(state);
   saveGameToStorage(state);
-  return { ok: true, msg: `成功建成「${next.name}」(Lv.${cur + 1})！` };
+  return { ok: true, msg: `🎉 装潢升级完成：「${next.name}」(Lv.${cur + 1})！` };
 }
 
 export function startHideoutCraft(state: GameState, craftId: string): { ok: boolean; msg: string } {
   const craft = CRAFT_RECIPES.find((c) => c.id === craftId);
   if (!craft) return { ok: false, msg: '配方不存在' };
   if ((state.hideout[craft.moduleId] || 0) < craft.reqModuleLevel) {
-    return { ok: false, msg: '藏身处设施等级不足' };
+    return { ok: false, msg: '餐厅工坊设施等级不足' };
   }
   if (state.activeCrafts.length >= 4) {
     return { ok: false, msg: '最多同时进行 4 个加工队列' };
@@ -630,7 +609,7 @@ export function finishDayAndAdvance(state: GameState, partial: Omit<DaySettlemen
       for (let i = 0; i < count; i++) {
         const pick = pool[Math.floor(Math.random() * pool.length)];
         addItemToGrid(state.stash, pick, 1, true, 100);
-        craftsCompleted.push(`冷链采买车送达：${ITEMS[pick]?.name || pick} (FIR)`);
+        craftsCompleted.push(`鲜货采买车送达：${ITEMS[pick]?.name || pick} ⭐`);
       }
       state.scavBoxTier = 'none';
     }
@@ -959,6 +938,33 @@ export function claimBanquetReward(state: GameState): { ok: boolean; msg: string
   saveGameToStorage(state);
   return {
     ok: true,
-    msg: `🎉 私宴完美交付！获得 ¥${bq.rewardMoney} + 声望 +${bq.rewardRep} + ${ITEMS[bq.rewardItemId]?.name}×${bq.rewardItemQty} (FIR)！`,
+    msg: `🎉 私宴完美交付！获得 ¥${bq.rewardMoney} + 声望 +${bq.rewardRep} + ${ITEMS[bq.rewardItemId]?.name}×${bq.rewardItemQty}！`,
+  };
+}
+
+/** KuloNiku-style Daily Hangout & Bond with Culinary Mentors! Raises Friendship Hearts & gifts fresh ingredients! */
+export function hangoutWithMentor(state: GameState, traderId: TraderId): { ok: boolean; msg: string } {
+  const tr = state.traders[traderId];
+  const def = TRADER_MAP[traderId];
+  if (!tr || !def) return { ok: false, msg: '名厨不在店里' };
+  if (tr.boughtToday.__hangout) return { ok: false, msg: `今天已经和${def.name}喝茶聊过厨艺啦，明天再来吧！` };
+  tr.boughtToday.__hangout = 1;
+  tr.rep = Number((tr.rep + 0.08).toFixed(2));
+  tr.spent += 80;
+  // Gift a signature fresh ingredient from their cuisine!
+  const giftMap: Record<TraderId, string> = {
+    chen: 'pixian_douban',
+    bruce: 'smoked_bacon',
+    marco: 'buffalo_mozzarella',
+    owl: 'black_truffle',
+  };
+  const giftId = giftMap[traderId];
+  addItemToGrid(state.stash, giftId, 1, true, 100);
+  grantPlayerXp(state, 40);
+  grantSkillXp(state, 'charisma', 15);
+  saveGameToStorage(state);
+  return {
+    ok: true,
+    msg: `💛 与「${def.name}」畅谈厨艺，羁绊加深！获赠【${ITEMS[giftId]?.name} ×1】！`,
   };
 }

@@ -346,7 +346,7 @@ export const ITEMS: Record<string, ItemDef> = {
     cuisine: 'chinese', category: 'rare_gourmet', rarity: 'epic',
     w: 1, h: 2, maxStack: 6, basePrice: 95, sellPrice: 60, spoilDays: 0,
     color: '#73301A', accentColor: '#E8A845', iconShape: 'jar',
-    desc: '可在藏身处老卤缸发酵合成，为拉面、东坡肉与佛跳墙注入深不可测的底味。',
+    desc: '可在餐厅工坊老卤缸发酵合成，为兰州拉面、东坡肉与佛跳墙注入深不可测的底味。',
     qualityBonus: 12,
   },
   truffle_butter: {

@@ -57,18 +57,18 @@ class GameApp {
         <div class="title-bg" style="background-image:url('assets/art/hero_banner.jpg')"></div>
         <div class="title-scrim"></div>
         <div class="title-content">
-          <div class="title-emblem">中餐烟火 · 美式炙烤 · 意式石窑</div>
-          <h1 class="title-logo">烟火食肆：大厨传奇</h1>
+          <div class="title-emblem">🏮 中餐烟火 · 🍔 美式炙烤 · 🍕 意式石窑</div>
+          <h1 class="title-logo">烟火食肆：盛满美味！</h1>
           <p class="title-tagline">
-            真正动手 3D 切配、颠勺起锅气、双面炙烤、按单添料与自由手挤酱汁的烹饪经营模拟 ——
-            融合《逃离塔科夫》级深度成长（产地期货交易所、12大藏身处工坊、四大商人任务、28件厨具改装、10大熟练技能）与员工自动化养成！
+            真正动手 3D 切配、颠勺起锅气、双面炙烤、按单添料与自由手挤酱汁的阳光美食经营游戏！
+            逛老街市集、招募可爱伙伴帮忙、升级梦想厨房、升星 48 道三系招牌菜、登台厨王巅峰对决！
           </p>
 
           <div class="title-highlights">
-            <span>🔥 48 道中/美/意菜谱 + 五星招牌研发</span>
-            <span>🏛️ 食材期货行情与六大产地拍卖</span>
-            <span>👨‍🍳 4 位实干员工自动化帮手</span>
-            <span>🛠️ 藏身处工坊 · 厨具改装 · 每日策略卡</span>
+            <span>🔥 48 道中/美/意立体手作料理</span>
+            <span>👨‍🍳 4 位手绘伙伴 + 4 位老街名厨羁绊</span>
+            <span>🔨 餐厅装潢 · 厨具进阶 · 每日策略卡</span>
+            <span>🏆 6 场聚光灯厨王巅峰对决</span>
           </div>
 
           <div class="title-actions">
@@ -108,7 +108,7 @@ class GameApp {
       saveGameToStorage(this.state);
       audio.setSettings(this.state.settings.sfxVolume, this.state.settings.bgmVolume, this.state.settings.bgmEnabled);
       this.enterHub();
-      this.toast('欢迎入主「烟火食肆」！点「立即开门营业」跟着亮黄引导做菜，赚到利润后即可雇佣帮手、升星菜谱与扩建藏身处！', 'good');
+      this.toast('欢迎入主「烟火食肆」！点「立即开门营业」跟着亮黄引导做菜，赚到利润后即可招募伙伴、升星菜谱与升级小店！', 'good');
     });
   }
 
@@ -246,9 +246,9 @@ class GameApp {
             <div class="gs-box"><strong>4. 按单添料 & 手挤酱</strong><span>按亮黄高亮依次加料；拿起酱瓶按住菜品滑动画线（手机也可点「自动淋酱」），最后摇铃出餐！</span></div>
           </div>
 
-          <div class="guide-section-title">🏛️ 深度美食帝国成长循环</div>
+          <div class="guide-section-title">🗺️ 轻松上头的美食街成长循环</div>
           <p class="guide-loop-note">
-            每天<strong>3D 营业赚钱</strong> → 打烊查看<strong>食客口碑热评</strong>并三选一抽取明日<strong>经营策略卡</strong> → 在<strong>👨‍🍳 员工帮手</strong>雇佣自动打饮品/切配/看火/拦逃单的得力伙计 → 在<strong>🏛️ 产地交易所</strong>低买高卖、竞拍金标珍品与承接私宴合约 → 在<strong>📖 三系菜谱</strong>给招牌菜升星涨价，持续建设<strong>12 大藏身处工坊</strong>、完成<strong>四大商人任务</strong>与<strong>28 件厨具改装</strong>，登顶米其林三星！
+            每天<strong>3D 营业做菜赚钱</strong> → 打烊查看<strong>食客五星热评</strong>并三选一抽取明日<strong>经营策略卡</strong> → 去<strong>👨‍🍳 伙伴招募</strong>请小霖/阿诚/王师傅/苏菲帮你自动打饮品、切菜、看火与拦逃单 → 去<strong>🧺 老街市集</strong>抢特惠食材与 VIP 私宴 → 去<strong>🔨 装潢工坊</strong>升级设备与厨具、在<strong>📖 菜谱研发室</strong>升星涨价、登上<strong>🏆 厨王擂台</strong>冲击米其林三星！
           </p>
 
           <button class="btn-primary" id="btn-close-guide-main" style="width:100%;margin-top:12px;">明白了，继续经营！</button>
@@ -499,7 +499,7 @@ class GameApp {
             ${skillRows ? `<div class="loot-chips" style="margin-top:6px;">${skillRows}</div>` : ''}
             ${
               s.craftsCompleted.length > 0
-                ? `<div class="settle-box-note">⚗️ 藏身处工坊/采买车产出：${s.craftsCompleted.join('、')}</div>`
+                ? `<div class="settle-box-note">⚗️ 工坊熟成与采买车收获：${s.craftsCompleted.join('、')}</div>`
                 : ''
             }
             ${
