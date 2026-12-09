@@ -3,11 +3,14 @@ import {
   BossDuelDef,
   CookwareModDef,
   CraftRecipeDef,
+  CuisineType,
   DailyEventDef,
   HideoutModuleDef,
   QuestDef,
   RaidMapDef,
   SkillDef,
+  StaffDef,
+  StrategyCardDef,
   TraderDef,
 } from '../types';
 
@@ -63,10 +66,10 @@ export const SKILLS: SkillDef[] = [
     id: 'stamina',
     name: '后厨耐力',
     subtitle: 'Kitchen Stamina',
-    desc: '高峰期连续出餐、快速切换工位以及在凌晨早市远征奔跑时成长。',
-    perLevelBonus: '每级 +0.8% 远征移速与体能恢复，延长专注连击时间',
+    desc: '高峰期连续出餐、快速切换工位以及连击不断档时自然成长。',
+    perLevelBonus: '每级 +1.0% 营业效率与连击收益，延长专注连击时间',
     elitePerkName: '铁人主厨',
-    elitePerkDesc: 'Lv.51 精英天赋：高峰期连击断档宽容度翻倍，远征奔跑不再衰减！',
+    elitePerkDesc: 'Lv.51 精英天赋：高峰期连击断档宽容度翻倍，所有连击奖金 +25%！',
     icon: '⚡',
     color: '#3CA370',
   },
@@ -85,10 +88,10 @@ export const SKILLS: SkillDef[] = [
     id: 'attention',
     name: '食材鉴赏',
     subtitle: 'Attention & Search',
-    desc: '在凌晨早市远征中搜刮摊位货箱与发现稀有原产地食材时成长。',
-    perLevelBonus: '每级 +2% 远征搜箱扫描速度与高稀有度物品概率',
+    desc: '在产地交易所抄底行情、参与珍品直采竞拍与研发菜谱星级时成长。',
+    perLevelBonus: '每级降低拍卖行竞拍价 0.6%，提高每日珍稀食材上架品质',
     elitePerkName: '火眼金睛',
-    elitePerkDesc: 'Lv.51 精英天赋：远征搜箱瞬间辨识物品，珍稀/传世食材爆率 +40%！',
+    elitePerkDesc: 'Lv.51 精英天赋：产地拍卖行直享 75 折，且每次直采额外附赠随机金标珍品！',
     icon: '🔍',
     color: '#4B96E8',
   },
@@ -957,12 +960,12 @@ export const QUESTS: QuestDef[] = [
   {
     id: 'q_chen_2',
     traderId: 'chen',
-    title: '早市识货人',
+    title: '产地识货人',
     minLevel: 1,
     prereqQuestId: 'q_chen_1',
-    lore: '好大厨绝不坐等送菜。天亮前去「老城凌晨早市」走一遭，亲自挑些带原产地金标的鲜货平安撤离回来！',
+    lore: '好大厨绝不坐等送菜。去「产地交易所」的「老城鲜货直采通道」拍下一批带原产地金标的鲜货吧！',
     objectives: [
-      { id: 'o1', type: 'raid_extract', label: '完成 1 次早市远征并成功撤离', target: 1 },
+      { id: 'o1', type: 'raid_extract', label: '在产地交易所完成 1 次直采竞拍', target: 1 },
     ],
     rewards: { money: 320, xp: 180, rep: 0.14, items: [{ itemId: 'sichuan_chili', qty: 3, fir: true }, { itemId: 'peanut_cashew', qty: 3, fir: true }] },
   },
@@ -998,9 +1001,9 @@ export const QUESTS: QuestDef[] = [
     title: '蜀地采珍客',
     minLevel: 5,
     prereqQuestId: 'q_chen_4',
-    lore: '去「蜀地山货香料大集」闯一闯，带回 2 份原产地金标(FIR)的郫县豆瓣酱，并亲手为食客送上 12 道中华佳肴！',
+    lore: '去产地交易所的「蜀地山货香料行」直采一批正宗川料，上交 2 份原产地金标(FIR)郫县豆瓣酱，并送上 12 道中华佳肴！',
     objectives: [
-      { id: 'o1', type: 'raid_extract', mapId: 'sichuan_fair', label: '从「蜀地山货大集」成功撤离', target: 1 },
+      { id: 'o1', type: 'raid_extract', mapId: 'sichuan_fair', label: '在「蜀地山货香料行」完成直采竞拍', target: 1 },
       { id: 'o2', type: 'handover_item', itemId: 'pixian_douban', firOnly: true, label: '上交 原产地金标(FIR)郫县豆瓣', target: 2 },
       { id: 'o3', type: 'serve_cuisine', cuisine: 'chinese', label: '累计出餐中餐料理', target: 12 },
     ],
@@ -1065,9 +1068,9 @@ export const QUESTS: QuestDef[] = [
     title: '德州牧场大采购',
     minLevel: 4,
     prereqQuestId: 'q_bruce_2',
-    lore: '我兄弟的牧场拍卖会刚开门，亲自跑一趟「德州牧场冷链拍卖场」，顺便帮我带 2 根橡木熏材和 1 块精钢炉板回来验货！',
+    lore: '我兄弟的牧场拍卖会刚开盘！去产地交易所的「德州牧场冷链拍卖」拿下一批好货，再带 2 根橡木熏材给我验货！',
     objectives: [
-      { id: 'o1', type: 'raid_extract', mapId: 'texas_ranch', label: '从「德州牧场拍卖场」撤离', target: 1 },
+      { id: 'o1', type: 'raid_extract', mapId: 'texas_ranch', label: '在「德州牧场拍卖通道」完成直采竞拍', target: 1 },
       { id: 'o2', type: 'handover_item', itemId: 'oak_stave', label: '上交 德州橡木熏材', target: 2 },
     ],
     rewards: { money: 820, xp: 400, rep: 0.2, items: [{ itemId: 'pork_ribs', qty: 3, fir: true }, { itemId: 'maple_buffalo', qty: 2, fir: true }] },
@@ -1130,9 +1133,9 @@ export const QUESTS: QuestDef[] = [
     title: '那不勒斯晨曦采风',
     minLevel: 6,
     prereqQuestId: 'q_marco_2',
-    lore: '去「意大利南部庄园农集」亲自挑选圣马扎诺番茄与帕玛森干酪！带上 1 块水牛马苏里拉金标货回来见我。',
+    lore: '去产地交易所的「意大利南部庄园直供」拍下一批圣马扎诺番茄与帕玛森干酪！带上 1 块水牛马苏里拉金标货来见我。',
     objectives: [
-      { id: 'o1', type: 'raid_extract', mapId: 'naples_farm', label: '从「意大利南部农集」成功撤离', target: 1 },
+      { id: 'o1', type: 'raid_extract', mapId: 'naples_farm', label: '在「意大利南部庄园通道」完成直采竞拍', target: 1 },
       { id: 'o2', type: 'handover_item', itemId: 'buffalo_mozzarella', firOnly: true, label: '上交 金标(FIR)水牛马苏里拉', target: 1 },
     ],
     rewards: { money: 980, xp: 480, rep: 0.22, items: [{ itemId: 'parmigiano_wheel', qty: 2, fir: true }, { itemId: 'prosciutto', qty: 2, fir: true }] },
@@ -1183,22 +1186,22 @@ export const QUESTS: QuestDef[] = [
     title: '冷链扩容计划',
     minLevel: 4,
     prereqQuestId: 'q_owl_1',
-    lore: '背包总是不够装？鲜肉老是过期？把你的「步入式冷库」升到 Lv.1，并完成 3 次成功的早市远征撤离！',
+    lore: '冷库总是不够装？鲜肉老是过期？把「步入式冷库」升到 Lv.1，并在产地交易所累计拍下 3 批珍稀货源！',
     objectives: [
       { id: 'o1', type: 'upgrade_hideout', moduleId: 'cold_storage', label: '升级「步入式冷库」至 Lv.1', target: 1 },
-      { id: 'o2', type: 'raid_extract', label: '累计成功撤离远征次数', target: 3 },
+      { id: 'o2', type: 'raid_extract', label: '累计完成产地直采竞拍次数', target: 3 },
     ],
     rewards: { money: 920, xp: 450, rep: 0.2, items: [{ itemId: 'security_cam', qty: 1, fir: true }, { itemId: 'recipe_scroll', qty: 1, fir: true }] },
   },
   {
     id: 'q_owl_3',
     traderId: 'owl',
-    title: '冷链码头突袭',
+    title: '冷链港口暗标',
     minLevel: 11,
     prereqQuestId: 'q_owl_2',
-    lore: '深海冷链码头藏着全城最稀缺的工业温控芯片和真空泵。潜入一次并完好撤离，顺手装齐 4 件厨具改装配件。',
+    lore: '深海冷链港口拍卖厅藏着工业温控芯片和真空泵。在港口通道拍下一批货源，顺手装齐 4 件厨具改装配件。',
     objectives: [
-      { id: 'o1', type: 'raid_extract', mapId: 'cold_port', label: '从「深海冷链港口码头」成功撤离', target: 1 },
+      { id: 'o1', type: 'raid_extract', mapId: 'cold_port', label: '在「深海冷链港口拍卖厅」完成直采', target: 1 },
       { id: 'o2', type: 'mod_cookware', label: '累计拥有/装配厨具改装件', target: 4 },
     ],
     rewards: { money: 2100, xp: 950, rep: 0.25, items: [{ itemId: 'chef_toolset', qty: 1, fir: true }, { itemId: 'truffle_butter', qty: 2, fir: true }] },
@@ -1209,9 +1212,9 @@ export const QUESTS: QuestDef[] = [
     title: '暗夜行会入场券',
     minLevel: 17,
     prereqQuestId: 'q_owl_3',
-    lore: '你已经够格踏入「地下珍馐黑市地宫」了。带出战利品平安撤离，并在全城巅峰对决中击败「神秘三星评委长·维克多」！',
+    lore: '你已经够格进入「地下珍馐暗标拍卖会」了。拿下一批顶级藏品，并在全城巅峰对决中击败「神秘三星评委长·维克多」！',
     objectives: [
-      { id: 'o1', type: 'raid_extract', mapId: 'night_blackmarket', label: '从「地下珍馐黑市地宫」成功撤离', target: 1 },
+      { id: 'o1', type: 'raid_extract', mapId: 'night_blackmarket', label: '在「地下珍馐暗标会」完成直采', target: 1 },
       { id: 'o2', type: 'defeat_boss', bossId: 'boss_grandmaster', label: '击败终极对手「食神评委长·维克多」', target: 1 },
     ],
     rewards: { money: 6800, xp: 2800, rep: 0.45, items: [{ itemId: 'white_truffle', qty: 2, fir: true }, { itemId: 'abalone_deluxe', qty: 2, fir: true }, { itemId: 'edible_gold_leaf', qty: 3, fir: true }] },
@@ -1343,8 +1346,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach_perfect_100', title: '传世匠心', desc: '累计做出 100 道 90分+ 完美料理', icon: '🌟', rewardMoney: 2500, rewardXp: 1200, check: (s) => s.stats.totalPerfect >= 100 },
   { id: 'ach_combo_8', title: '行云流水', desc: '单日营业达成 8 连击不间断出餐', icon: '⚡', rewardMoney: 600, rewardXp: 300, check: (s) => s.stats.highestCombo >= 8 },
   { id: 'ach_trinity', title: '三系大成', desc: '中餐、美式、意餐各累计出餐至少 15 道', icon: '🌍', rewardMoney: 950, rewardXp: 500, check: (s) => s.stats.cuisineServed.chinese >= 15 && s.stats.cuisineServed.american >= 15 && s.stats.cuisineServed.italian >= 15 },
-  { id: 'ach_first_raid', title: '早市淘金者', desc: '首次在凌晨早市远征满载撤离', icon: '🎒', rewardMoney: 260, rewardXp: 150, check: (s) => s.stats.successfulRaids >= 1 },
-  { id: 'ach_raid_10', title: '冷链老猎手', desc: '累计成功撤离早市远征 10 次', icon: '🚚', rewardMoney: 1400, rewardXp: 700, check: (s) => s.stats.successfulRaids >= 10 },
+  { id: 'ach_first_raid', title: '产地慧眼', desc: '首次在产地交易所完成原产地金标直采', icon: '🏛️', rewardMoney: 260, rewardXp: 150, check: (s) => s.stats.successfulRaids >= 1 },
+  { id: 'ach_raid_10', title: '供应链大亨', desc: '累计在产地交易所直采成交 10 批货源', icon: '💎', rewardMoney: 1400, rewardXp: 700, check: (s) => s.stats.successfulRaids >= 10 },
   { id: 'ach_thief_5', title: '老街正义铁拳', desc: '累计痛快拦截 5 名逃单怪客', icon: '🥊', rewardMoney: 550, rewardXp: 280, check: (s) => s.stats.thievesCaught >= 5 },
   { id: 'ach_mod_4', title: '厨具军火库', desc: '同时拥有 4 件以上改装件', icon: '🛠️', rewardMoney: 650, rewardXp: 320, check: (s) => s.ownedMods.length >= 8 },
   { id: 'ach_hideout_10', title: '藏身处大亨', desc: '藏身处所有设施总等级之和达到 10 级', icon: '🏗️', rewardMoney: 1200, rewardXp: 600, check: (s) => Object.values(s.hideout).reduce((a, b) => a + b, 0) >= 10 },
@@ -1358,8 +1361,232 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 
 export const CHAPTER_TIERS = [
   { tier: 1, name: '第一幕 · 巷口烟火小摊', minRep: 0, desc: '一口生铁锅与一张小烤板起步，摸透锅气与汉堡叠层。' },
-  { tier: 2, name: '第二幕 · 三系融合小馆', minRep: 120, desc: '石窑点火！中、美、意三大菜系齐聚一堂，开启早市采买与改装台。' },
-  { tier: 3, name: '第三幕 · 网红排队名店', minRep: 320, desc: '食评家暗访、探店直播、熟成窖投产与德州/蜀地远征全面展开！' },
+  { tier: 2, name: '第二幕 · 三系融合小馆', minRep: 120, desc: '石窑点火！中、美、意三大菜系齐聚一堂，开启产地直采与厨具改装。' },
+  { tier: 3, name: '第三幕 · 网红排队名店', minRep: 320, desc: '招募得力团队、食评家暗访、熟成窖投产与全城珍品拍卖全面展开！' },
   { tier: 4, name: '第四幕 · 顶级风味殿堂', minRep: 650, desc: '松鼠鳜鱼、烤鸭、干式熟成牛排与黑松露入驻菜单，迎战世界厨王踢馆！' },
   { tier: 5, name: '第五幕 · 传奇三星食神', minRep: 1100, desc: '佛跳墙、战斧全席与阿尔巴白松露登顶美食之巅，冲击全图鉴无尽荣光！' },
+];
+
+// ============================================================================
+// 11. 餐厅团队与自动化帮手 (Dave the Diver × PlateUp! × 沙威玛传奇式养成!)
+// 雇佣并培养 Lv.1~Lv.10，会在 3D 后厨里真正动手帮你倒饮品、切菜、看火、抓逃单！
+// ============================================================================
+export const STAFF_ROSTER: StaffDef[] = [
+  {
+    id: 'barista',
+    name: '小霖 · 饮品调配师',
+    role: '自动打可乐/酸梅汤/意式浓缩',
+    icon: '🥤',
+    color: '#3B9BE8',
+    bio: '手速极快的饮品台小哥！雇佣后在前厅自动帮点饮品的顾客接满送出，同时稳住全场食客耐心。',
+    maxLevel: 10,
+    hireCost: 260,
+    upgradeBaseCost: 200,
+    unlockDay: 1,
+    perkSummary: (lv) =>
+      lv <= 0
+        ? '未雇佣：雇佣后每 12 秒自动为食客打好并送出 1 杯所点饮品！'
+        : `Lv.${lv} 生效中：每 ${Math.max(3.5, 13 - lv * 0.95).toFixed(1)} 秒自动完美奉上饮品，全场食客耐心消耗 -${lv * 3}%`,
+  },
+  {
+    id: 'prep_chef',
+    name: '阿诚 · 刀工切配学徒',
+    role: '自动辅助切配与擀面',
+    icon: '🔪',
+    color: '#E06B3B',
+    bio: '勤快踏实的砧板学徒！只要把食材放到 3D 砧板上，他就会自动帮你落刀切配、提升刀工评分。',
+    maxLevel: 10,
+    hireCost: 340,
+    upgradeBaseCost: 250,
+    unlockDay: 1,
+    perkSummary: (lv) =>
+      lv <= 0
+        ? '未雇佣：雇佣后在砧板上每 3.0 秒自动帮你完成 1 刀切配/擀面！'
+        : `Lv.${lv} 生效中：每 ${Math.max(0.9, 3.2 - lv * 0.23).toFixed(1)} 秒自动切配 1 刀，刀工评分额外 +${lv * 2}`,
+  },
+  {
+    id: 'wok_guard',
+    name: '王师傅 · 掌勺看火二厨',
+    role: '防焦糊守护 + 自动颠勺翻面',
+    icon: '🔥',
+    color: '#D94330',
+    bio: '二十年经验的老火头！帮你盯紧全部五口灶具，大幅减缓焦糊速度；升至 Lv.3 起更能自动帮你颠勺与翻面！',
+    maxLevel: 10,
+    hireCost: 480,
+    upgradeBaseCost: 320,
+    unlockDay: 2,
+    perkSummary: (lv) =>
+      lv <= 0
+        ? '未雇佣：雇佣后大幅减缓五灶焦糊速度，Lv.3+ 自动帮你颠勺翻面！'
+        : `Lv.${lv} 生效中：全灶焦糊减速 -${lv * 6}% · 绿区更宽${lv >= 3 ? ` · 每 ${Math.max(2.2, 6.2 - lv * 0.38).toFixed(1)} 秒自动颠勺/翻面！` : '（Lv.3 解锁自动颠勺翻面）'}`,
+  },
+  {
+    id: 'maitre_d',
+    name: '苏菲 · 优雅前厅领班',
+    role: '自动拦逃单 + 小费暴涨 + VIP 接待',
+    icon: '🛎️',
+    color: '#E5B038',
+    bio: '气质满分的米其林星级领班！一眼识破逃单客直接拦下，让每位客人心甘情愿留下丰厚小费。',
+    maxLevel: 10,
+    hireCost: 520,
+    upgradeBaseCost: 350,
+    unlockDay: 2,
+    perkSummary: (lv) =>
+      lv <= 0
+        ? '未雇佣：雇佣后自动拦截逃单客，永久提升全店小费收入！'
+        : `Lv.${lv} 生效中：自动秒拦逃单客 · 全店小费 +${lv * 8}% · VIP 贵宾与好评声望 +${lv * 5}%`,
+  },
+];
+
+// ============================================================================
+// 12. 每日打烊三选一经营策略卡 (PlateUp! 式局外策略构筑，每天都有新鲜感!)
+// ============================================================================
+export const STRATEGY_CARDS: StrategyCardDef[] = [
+  {
+    id: 'card_viral_buzz',
+    title: '美食探店热搜榜',
+    tag: '人气爆发',
+    icon: '🔥',
+    desc: '明日登顶同城美食热搜！客流 +22%，所有食客小费暴涨 +35%！',
+    color: '#E86A35',
+    trafficMult: 1.22,
+    tipMult: 1.35,
+  },
+  {
+    id: 'card_wholesale_deal',
+    title: '源头产区补贴令',
+    tag: '进货省钱',
+    icon: '📉',
+    desc: '明日产地交易所与四大商人全线进货立享 72 折，囤货扩建绝佳时机！',
+    color: '#3CA370',
+    marketDiscount: 0.72,
+  },
+  {
+    id: 'card_chef_flow',
+    title: '厨神心流状态',
+    tag: '手感拉满',
+    icon: '⚡',
+    desc: '明日五灶黄金火候区加宽 +35%，且十大实战技能经验双倍成长！',
+    color: '#4B96E8',
+    sweetSpotBonus: 35,
+    skillXpMult: 2.0,
+  },
+  {
+    id: 'card_gourmet_night',
+    title: '名流私宴包场夜',
+    tag: '高端溢价',
+    icon: '💎',
+    desc: '明日所有菜品售价 +24%，且必迎美食评论家带来高额声望与奖金！',
+    color: '#C76CE8',
+    priceMult: 1.24,
+    criticBonus: true,
+  },
+  {
+    id: 'card_coldchain_fresh',
+    title: '极速冷链保鲜升级',
+    tag: '仓储回满',
+    icon: '🧊',
+    desc: '立即将冷库内全部食材新鲜度恢复至 100%，明日营业售价额外 +12%！',
+    color: '#4BC2D9',
+    priceMult: 1.12,
+    instantFreshness: true,
+  },
+  {
+    id: 'card_golden_tip',
+    title: '五星口碑感谢祭',
+    tag: '小费狂潮',
+    icon: '🌟',
+    desc: '老顾客口耳相传！明日所有好评小费直接 +50%，轻松赚足升级资金！',
+    color: '#F2C14E',
+    tipMult: 1.5,
+  },
+];
+
+// ============================================================================
+// 13. VIP 外烩私宴合约模板 (接单完成指定菜系出餐 → 拿巨额奖金 + 声望 + 稀缺金标货!)
+// ============================================================================
+export const BANQUET_TEMPLATES: {
+  id: string;
+  title: string;
+  client: string;
+  cuisine: CuisineType;
+  requiredDishes: number;
+  rewardMoney: number;
+  rewardRep: number;
+  rewardItemId: string;
+  rewardItemQty: number;
+  minDay: number;
+}[] = [
+  {
+    id: 'bq_cn_feast',
+    title: '老街川湘烟火晚宴',
+    client: '城南茶楼商会',
+    cuisine: 'chinese',
+    requiredDishes: 4,
+    rewardMoney: 380,
+    rewardRep: 22,
+    rewardItemId: 'pixian_douban',
+    rewardItemQty: 2,
+    minDay: 1,
+  },
+  {
+    id: 'bq_us_party',
+    title: '公路复古汉堡派对',
+    client: '西部机车俱乐部',
+    cuisine: 'american',
+    requiredDishes: 4,
+    rewardMoney: 400,
+    rewardRep: 22,
+    rewardItemId: 'smoked_bacon',
+    rewardItemQty: 3,
+    minDay: 1,
+  },
+  {
+    id: 'bq_it_gala',
+    title: '托斯卡纳手工意面之夜',
+    client: '歌剧院音乐团',
+    cuisine: 'italian',
+    requiredDishes: 4,
+    rewardMoney: 420,
+    rewardRep: 24,
+    rewardItemId: 'buffalo_mozzarella',
+    rewardItemQty: 2,
+    minDay: 1,
+  },
+  {
+    id: 'bq_cn_royal',
+    title: '名门江南珍馐私宴',
+    client: '姑苏收藏家协会',
+    cuisine: 'chinese',
+    requiredDishes: 6,
+    rewardMoney: 820,
+    rewardRep: 42,
+    rewardItemId: 'yunnan_matsutake',
+    rewardItemQty: 1,
+    minDay: 4,
+  },
+  {
+    id: 'bq_us_ranch',
+    title: '德州烟熏炙烤庆典',
+    client: '牧场庄园主',
+    cuisine: 'american',
+    requiredDishes: 6,
+    rewardMoney: 880,
+    rewardRep: 45,
+    rewardItemId: 'dry_aged_ribeye',
+    rewardItemQty: 1,
+    minDay: 4,
+  },
+  {
+    id: 'bq_it_truffle',
+    title: '阿尔巴松露品鉴会',
+    client: '意大利红酒庄园',
+    cuisine: 'italian',
+    requiredDishes: 6,
+    rewardMoney: 950,
+    rewardRep: 48,
+    rewardItemId: 'black_truffle',
+    rewardItemQty: 1,
+    minDay: 5,
+  },
 ];

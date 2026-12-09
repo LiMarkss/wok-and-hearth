@@ -1,15 +1,13 @@
-import { getItemSvgIcon } from './canvas/foodRenderer';
-import { RaidCanvasEngine, RaidCrate, RaidResult } from './canvas/raidEngine';
 import { preloadAllFoodSprites } from './canvas/spriteBank';
-import { ITEMS, RARITY_COLORS, RARITY_LABELS } from './data/ingredients';
-import { SKILLS } from './data/progression';
+import { ITEMS } from './data/ingredients';
+import { SKILLS, STRATEGY_CARDS } from './data/progression';
 import { RECIPES } from './data/recipes';
 import { audio } from './engine/audio';
 import { clearSavedGame, hasSavedGame, loadGameFromStorage, saveGameToStorage } from './engine/save';
-import { createInitialGameState, finishDayAndAdvance, xpForNextLevel } from './engine/state';
+import { applyStrategyCard, createInitialGameState, finishDayAndAdvance, xpForNextLevel } from './engine/state';
 import { Kitchen3DEngine } from './kitchen3d/kitchen3DEngine';
 import { render3DServiceHud } from './kitchen3d/serviceHud';
-import { BossDuelDef, DaySettlement, GameState, RaidMapDef, SkillId, StationId } from './types';
+import { BossDuelDef, DaySettlement, GameState, SkillId, StationId } from './types';
 import { HubUIController } from './ui/hubUI';
 
 // ============================================================================
@@ -21,7 +19,6 @@ class GameApp {
   private state: GameState | null = null;
   private hubUI: HubUIController | null = null;
   private kitchenEngine: Kitchen3DEngine | null = null;
-  private raidEngine: RaidCanvasEngine | null = null;
   private stationBadgeTimer: number | null = null;
 
   constructor(root: HTMLElement) {
@@ -63,15 +60,15 @@ class GameApp {
           <div class="title-emblem">中餐烟火 · 美式炙烤 · 意式石窑</div>
           <h1 class="title-logo">烟火食肆：大厨传奇</h1>
           <p class="title-tagline">
-            真正动手切配、颠勺起锅气、压烤叠汉堡、石窑转披萨的 60fps 烹饪模拟经营 ——
-            融合《逃离塔科夫》级格子冷库、早市撤离远征、四大商人任务线、12 大藏身处建设与厨具枪匠改装！
+            真正动手 3D 切配、颠勺起锅气、双面炙烤、按单添料与自由手挤酱汁的烹饪经营模拟 ——
+            融合《逃离塔科夫》级深度成长（产地期货交易所、12大藏身处工坊、四大商人任务、28件厨具改装、10大熟练技能）与员工自动化养成！
           </p>
 
           <div class="title-highlights">
-            <span>🔥 48 道中/美/意真实手作菜谱</span>
-            <span>🎒 6 大凌晨早市撤离搜刮地图</span>
-            <span>📦 2D 格子仓库与安全冷鲜箱</span>
-            <span>🛠️ 28 件厨具改装件与 10 大实战技能</span>
+            <span>🔥 48 道中/美/意菜谱 + 五星招牌研发</span>
+            <span>🏛️ 食材期货行情与六大产地拍卖</span>
+            <span>👨‍🍳 4 位实干员工自动化帮手</span>
+            <span>🛠️ 藏身处工坊 · 厨具改装 · 每日策略卡</span>
           </div>
 
           <div class="title-actions">
@@ -111,7 +108,7 @@ class GameApp {
       saveGameToStorage(this.state);
       audio.setSettings(this.state.settings.sfxVolume, this.state.settings.bgmVolume, this.state.settings.bgmEnabled);
       this.enterHub();
-      this.toast('欢迎入主「烟火食肆」！点右侧「立即开门营业」体验真实烹饪，或先去早市搜刮珍稀原料！', 'good');
+      this.toast('欢迎入主「烟火食肆」！点「立即开门营业」跟着亮黄引导做菜，赚到利润后即可雇佣帮手、升星菜谱与扩建藏身处！', 'good');
     });
   }
 
@@ -249,9 +246,9 @@ class GameApp {
             <div class="gs-box"><strong>4. 按单添料 & 手挤酱</strong><span>按亮黄高亮依次加料；拿起酱瓶按住菜品滑动画线（手机也可点「自动淋酱」），最后摇铃出餐！</span></div>
           </div>
 
-          <div class="guide-section-title">🎒 塔科夫式成长循环（全内容保留）</div>
+          <div class="guide-section-title">🏛️ 深度美食帝国成长循环</div>
           <p class="guide-loop-note">
-            每天<strong>打烊结算</strong>后可进入<strong>凌晨早市远征</strong>（触屏拖动或点击地面移动，靠近木箱自动搜刮，把顶级珍品塞进<strong>安全冷鲜箱</strong>永不丢失，走入右侧绿区撤离！）→ 回店在<strong>冷库整理</strong>、交付<strong>四大商人任务</strong>、建设<strong>12 大藏身处工坊</strong>与<strong>28 件厨具改装件</strong>，解锁全部 48 道中/美/意大菜！
+            每天<strong>3D 营业赚钱</strong> → 打烊查看<strong>食客口碑热评</strong>并三选一抽取明日<strong>经营策略卡</strong> → 在<strong>👨‍🍳 员工帮手</strong>雇佣自动打饮品/切配/看火/拦逃单的得力伙计 → 在<strong>🏛️ 产地交易所</strong>低买高卖、竞拍金标珍品与承接私宴合约 → 在<strong>📖 三系菜谱</strong>给招牌菜升星涨价，持续建设<strong>12 大藏身处工坊</strong>、完成<strong>四大商人任务</strong>与<strong>28 件厨具改装</strong>，登顶米其林三星！
           </p>
 
           <button class="btn-primary" id="btn-close-guide-main" style="width:100%;margin-top:12px;">明白了，继续经营！</button>
@@ -310,7 +307,6 @@ class GameApp {
     const mount = this.root.querySelector<HTMLElement>('#hub-mount')!;
     this.hubUI = new HubUIController(mount, s, {
       onStartService: (boss) => this.enterService(boss),
-      onStartRaid: (map) => this.enterRaid(map),
       onOpenGuide: () => this.openGuideModal(),
       onStateUpdated: () => this.updateTopHudOnly(false),
       onToast: (m, t) => this.toast(m, t),
@@ -428,211 +424,38 @@ class GameApp {
   }
 
   // ==========================================================================
-  // 4. Live 60fps Dawn Market Extraction Raid Screen!
-  // ==========================================================================
-  private enterRaid(map: RaidMapDef): void {
-    this.cleanupActiveEngines();
-    const s = this.state!;
-    s.phase = 'raid';
-
-    this.root.innerHTML = `
-      <div class="app-frame raid-mode">
-        ${this.renderTopHud()}
-        <div class="raid-workspace">
-          <div class="raid-canvas-col">
-            <canvas id="raid-canvas" width="820" height="560"></canvas>
-            <div class="raid-bottom-bar">
-              <span>👆 <strong>触屏拖动/点按地面</strong>（或 WASD）移动 · 靠近摊位箱自动扫描 · 站入右侧绿色撤离点满载带回！</span>
-              <button class="btn-danger btn-xs" id="btn-abort-raid">放弃本局（保安全箱）</button>
-            </div>
-          </div>
-
-          <div class="raid-loot-col">
-            <div class="tarkov-panel">
-              <div class="tarkov-panel-head">
-                <h3>🔍 当前货箱扫描</h3>
-                <span class="muted-sm" id="crate-title-lbl">靠近任意货箱开始搜刮</span>
-              </div>
-              <div id="crate-loot-list" class="crate-loot-list">
-                <div class="muted-sm" style="padding:18px;text-align:center;">移动到地图上的任意摊位木箱旁，自动开启塔科夫式逐件搜寻扫描！</div>
-              </div>
-            </div>
-
-            <div class="tarkov-panel" style="margin-top:12px;">
-              <div class="tarkov-panel-head">
-                <h3>🎒 随身保温背包</h3>
-                <span class="muted-sm" id="raid-bp-summary">撤离成功全部入库</span>
-              </div>
-              <div id="raid-bp-list" class="raid-bp-list"></div>
-            </div>
-
-            <div class="tarkov-panel" style="margin-top:12px;">
-              <div class="tarkov-panel-head">
-                <h3>🔒 安全冷鲜箱 (${s.secureBox.cols}×${s.secureBox.rows})</h3>
-                <span class="muted-sm">永不丢失！</span>
-              </div>
-              <div id="raid-sec-list" class="raid-bp-list"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-    this.bindTopHudEvents();
-
-    const canvas = this.root.querySelector<HTMLCanvasElement>('#raid-canvas')!;
-    const crateListEl = this.root.querySelector<HTMLElement>('#crate-loot-list')!;
-    const crateTitleEl = this.root.querySelector<HTMLElement>('#crate-title-lbl')!;
-    const bpListEl = this.root.querySelector<HTMLElement>('#raid-bp-list')!;
-    const secListEl = this.root.querySelector<HTMLElement>('#raid-sec-list')!;
-
-    const renderCratePanel = (crate: RaidCrate | null) => {
-      if (!crate) {
-        crateTitleEl.textContent = '靠近任意货箱开始搜刮';
-        crateListEl.innerHTML = `<div class="muted-sm" style="padding:16px;text-align:center;">移动靠近摊位木箱开始逐件识别货品</div>`;
-        return;
-      }
-      crateTitleEl.textContent = crate.label;
-      crateListEl.innerHTML = crate.items
-        .map((slot) => {
-          if (slot.taken) return '';
-          if (!slot.revealed) {
-            return `<div class="loot-row scanning"><span>🔎 正在鉴别食材品质与产地…</span></div>`;
-          }
-          const def = ITEMS[slot.itemId];
-          const rColor = RARITY_COLORS[def.rarity];
-          return `
-            <div class="loot-row" style="border-left:3px solid ${rColor}">
-              <img src="${getItemSvgIcon(def)}" class="lr-icon" />
-              <div class="lr-info">
-                <div style="color:${rColor};font-weight:700;">${def.name} ×${slot.qty}</div>
-                <div class="muted-sm">${RARITY_LABELS[def.rarity]} · 估价 ¥${def.basePrice * slot.qty} · ${def.w}×${def.h}格</div>
-              </div>
-              <div class="lr-btns">
-                <button class="btn-primary btn-xs" data-take-bp="${slot.uid}">装背包</button>
-                <button class="btn-secondary btn-xs" data-take-sec="${slot.uid}" title="存入安全箱永不丢失">🔒安全箱</button>
-              </div>
-            </div>
-          `;
-        })
-        .join('') || `<div class="muted-sm" style="padding:16px;text-align:center;">📦 此货箱已搜刮一空！</div>`;
-
-      crateListEl.querySelectorAll<HTMLButtonElement>('[data-take-bp]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const ok = this.raidEngine?.takeLootItem(crate, btn.dataset.takeBp!, false);
-          if (!ok) this.toast('保温背包空间已满！可丢弃低价物品腾出格子。', 'warn');
-        });
-      });
-      crateListEl.querySelectorAll<HTMLButtonElement>('[data-take-sec]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const ok = this.raidEngine?.takeLootItem(crate, btn.dataset.takeSec!, true);
-          if (!ok) this.toast('安全冷鲜箱空间已满！', 'warn');
-        });
-      });
-    };
-
-    const renderBackpackPanels = () => {
-      if (!this.raidEngine) return;
-      const bp = this.raidEngine.backpack;
-      bpListEl.innerHTML =
-        bp.items.length === 0
-          ? `<div class="muted-sm">背包空空如也</div>`
-          : bp.items
-              .map((inst) => {
-                const def = ITEMS[inst.itemId];
-                return `<div class="bp-chip" style="border-color:${RARITY_COLORS[def.rarity]}">
-                  <span>${def.name} ×${inst.qty}</span>
-                  <button class="chip-drop" data-drop-bp="${inst.uid}" title="丢弃腾格子">×</button>
-                </div>`;
-              })
-              .join('');
-
-      bpListEl.querySelectorAll<HTMLButtonElement>('[data-drop-bp]').forEach((b) => {
-        b.addEventListener('click', () => this.raidEngine?.dropBackpackItem(b.dataset.dropBp!));
-      });
-
-      secListEl.innerHTML =
-        s.secureBox.items.length === 0
-          ? `<div class="muted-sm">安全箱有空位，快把松露/工具箱塞进来！</div>`
-          : s.secureBox.items
-              .map((inst) => {
-                const def = ITEMS[inst.itemId];
-                return `<div class="bp-chip secure" style="border-color:${RARITY_COLORS[def.rarity]}">🔒 ${def.name} ×${inst.qty}</div>`;
-              })
-              .join('');
-    };
-
-    this.raidEngine = new RaidCanvasEngine(canvas, s, map, {
-      onCrateSelected: renderCratePanel,
-      onBackpackUpdated: renderBackpackPanels,
-      onRaidEnded: (result) => this.renderRaidResultModal(result),
-    });
-    renderBackpackPanels();
-    this.raidEngine.start();
-
-    this.root.querySelector('#btn-abort-raid')?.addEventListener('click', () => {
-      this.raidEngine?.abortRaidNow();
-    });
-  }
-
-  private renderRaidResultModal(res: RaidResult): void {
-    this.cleanupActiveEngines();
-    saveGameToStorage(this.state!);
-
-    this.root.innerHTML = `
-      <div class="settlement-backdrop">
-        <div class="settlement-card ${res.extracted ? 'win' : 'mia'}">
-          <div class="settle-kicker">${res.extracted ? '🚚 SUCCESSFUL EXTRACTION' : '⏱ MISSING IN ACTION'}</div>
-          <h1>${res.extracted ? `✨ 满载撤离 · ${res.mapName}` : `⚠️ 错失撤离货车 · ${res.mapName}`}</h1>
-          <p class="muted-sm">
-            ${
-              res.extracted
-                ? '所有带出物资已自动打上「原产地金标(FIR)」并存入冷库仓库！'
-                : '早市收摊错过装车时间，普通背包物资遗憾遗落，但安全冷鲜箱内的珍品完好无损！'
-            }
-          </p>
-
-          <div class="settle-stats-grid">
-            <div class="ss-box"><span>带回物资总估值</span><strong>¥${res.totalValue}</strong></div>
-            <div class="ss-box"><span>获得主厨经验</span><strong>+${res.xpGained} XP</strong></div>
-            <div class="ss-box"><span>入库货品件数</span><strong>${res.lootedItems.length} 项</strong></div>
-          </div>
-
-          <div class="settle-loot-list">
-            ${
-              res.lootedItems.length === 0
-                ? `<div class="muted-sm">本次空手而归。</div>`
-                : res.lootedItems
-                    .map((l) => {
-                      const def = ITEMS[l.itemId];
-                      return `<span class="loot-chip" style="border-color:${RARITY_COLORS[def?.rarity || 'common']}">
-                        ${l.inSecure ? '🔒' : '⭐'} ${def?.name} ×${l.qty}
-                      </span>`;
-                    })
-                    .join('')
-            }
-          </div>
-
-          <button class="btn-primary btn-lg" id="btn-raid-return" style="margin-top:20px;width:100%;">返回后厨基地 →</button>
-        </div>
-      </div>
-    `;
-
-    this.root.querySelector('#btn-raid-return')?.addEventListener('click', () => this.enterHub());
-  }
-
-  // ==========================================================================
-  // 5. End-of-Day Settlement Ledger Screen
+  // 4. End-of-Day Settlement Ledger + Cooksta Reviews + PlateUp! Strategy Card Draft
   // ==========================================================================
   private renderSettlementScreen(s: DaySettlement): void {
     this.cleanupActiveEngines();
+    const state = this.state!;
 
     const skillRows = Object.entries(s.skillGains)
       .map(([k, xp]) => {
         const def = SKILLS.find((x) => x.id === k);
-        const cur = this.state!.skills[k as SkillId];
+        const cur = state.skills[k as SkillId];
         return `<span class="loot-chip" style="border-color:${def?.color}">${def?.icon} ${def?.name} Lv.${cur.level} (+${xp} XP)</span>`;
       })
       .join('');
+
+    // Dynamic Dave-the-Diver / Cooksta style customer reviews based on real shift results!
+    const perfRatio = s.dishesServed > 0 ? s.perfectDishes / s.dishesServed : 0;
+    const avgStars = s.dishesServed === 0 ? 4.2 : Math.min(5.0, Number((4.0 + perfRatio * 0.8 + Math.min(0.2, s.maxCombo * 0.04) - s.failedOrders * 0.15).toFixed(1)));
+    const reviews = [
+      perfRatio >= 0.5
+        ? `★★★★★ “主厨火候掌握太绝了！端上来还冒着热气，明天必须带朋友二刷！”`
+        : s.dishesServed > 0
+        ? `★★★★☆ “手打饮品配现做热菜很有烟火气，已经收藏进我的宝藏小店清单啦！”`
+        : `★★★★☆ “刚开张环境很舒服，期待老板明天端出更多招牌硬菜！”`,
+      s.maxCombo >= 3
+        ? `★★★★★ “高峰期出餐像行云流水一样快，${s.maxCombo} 连击不停顿太稳了！”`
+        : `★★★★☆ “能亲眼看到现切现炒和手挤酱汁，食材确实实在！”`,
+    ];
+
+    // Roll 3 unique PlateUp!-style Strategy Cards for tomorrow!
+    const pool = [...STRATEGY_CARDS].sort(() => Math.random() - 0.5).slice(0, 3);
+    const nextStarTarget = state.michelinStars === 0 ? 250 : state.michelinStars === 1 ? 600 : 1100;
+    const starPct = Math.min(100, Math.round((state.reputation / nextStarTarget) * 100));
 
     this.root.innerHTML = `
       <div class="settlement-backdrop">
@@ -646,7 +469,7 @@ class GameApp {
                   ${
                     s.bossResult.won
                       ? `🏆 踢馆胜利！你以 ${s.bossResult.playerScore} 分击败了「${s.bossResult.bossName}」(目标 ${s.bossResult.bossScore})，丰厚战利品已入库！`
-                      : `⚔️ 惜败给「${s.bossResult.bossName}」(${s.bossResult.playerScore} / ${s.bossResult.bossScore})，强化厨具与技能后再战！`
+                      : `⚔️ 惜败给「${s.bossResult.bossName}」(${s.bossResult.playerScore} / ${s.bossResult.bossScore})，强化厨具与雇佣帮手后再战！`
                   }
                 </div>`
               : ''
@@ -655,16 +478,25 @@ class GameApp {
           <div class="settle-stats-grid">
             <div class="ss-box"><span>出餐总数 / 完美</span><strong>${s.dishesServed} 道 (${s.perfectDishes} 完美)</strong></div>
             <div class="ss-box"><span>最高连击</span><strong>🔥 ${s.maxCombo} 连击</strong></div>
-            <div class="ss-box"><span>菜品与附餐营收</span><strong>+¥${s.grossRevenue + s.sideSales}</strong></div>
+            <div class="ss-box"><span>菜品与饮品营收</span><strong>+¥${s.grossRevenue + s.sideSales}</strong></div>
             <div class="ss-box"><span>顾客小费与赏金</span><strong>+¥${s.tipsEarned}</strong></div>
             <div class="ss-box"><span>食材与水电成本</span><strong style="color:#E06C5A">-¥${s.ingredientCost + s.upkeepCost}</strong></div>
             <div class="ss-box highlight"><span>今日净盈利</span><strong style="color:${s.netProfit >= 0 ? '#52E0A1' : '#FF6B57'}">${s.netProfit >= 0 ? '+' : ''}¥${s.netProfit}</strong></div>
           </div>
 
+          <div class="review-feed-box">
+            <div class="rf-head">
+              <strong>💬 食客口碑热评（综合 ${avgStars} ★）</strong>
+              <span class="muted-sm">米其林下一星进度：${state.reputation} / ${nextStarTarget} (${starPct}%)</span>
+            </div>
+            <div class="stat-track" style="margin:6px 0 8px;"><div class="stat-fill" style="width:${starPct}%;background:linear-gradient(90deg,#E88C30,#FFE066)"></div></div>
+            ${reviews.map((r) => `<div class="rf-item">${r}</div>`).join('')}
+          </div>
+
           <div class="settle-extra">
             <div>⭐ 店铺声望变化：<strong>${s.reputationDelta >= 0 ? '+' : ''}${s.reputationDelta}</strong> · 主厨经验 <strong>+${s.xpGained} XP</strong></div>
             ${s.criticScore !== undefined ? `<div style="color:#F0B63A">🎖️ 美食评论家暗访评分：<strong>${s.criticScore} 分！</strong></div>` : ''}
-            ${skillRows ? `<div class="loot-chips" style="margin-top:8px;">${skillRows}</div>` : ''}
+            ${skillRows ? `<div class="loot-chips" style="margin-top:6px;">${skillRows}</div>` : ''}
             ${
               s.craftsCompleted.length > 0
                 ? `<div class="settle-box-note">⚗️ 藏身处工坊/采买车产出：${s.craftsCompleted.join('、')}</div>`
@@ -682,13 +514,32 @@ class GameApp {
             }
           </div>
 
-          <button class="btn-primary btn-lg" id="btn-next-morning" style="width:100%;margin-top:18px;">🌅 迎接第 ${this.state!.day} 天清晨 →</button>
+          <div class="strat-draft-section">
+            <div class="sd-head">🃏 选择一张明日经营策略卡（立即生效，开启第 ${state.day} 天！）</div>
+            <div class="strat-draft-grid">
+              ${pool
+                .map(
+                  (c) => `
+                <button class="strat-card-btn" data-pick-strat="${c.id}" style="border-top:3px solid ${c.color}">
+                  <div class="scb-top"><span>${c.icon} ${c.title}</span><small style="color:${c.color}">${c.tag}</small></div>
+                  <p>${c.desc}</p>
+                </button>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
         </div>
       </div>
     `;
 
-    this.root.querySelector('#btn-next-morning')?.addEventListener('click', () => {
-      this.enterHub();
+    this.root.querySelectorAll<HTMLButtonElement>('[data-pick-strat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const card = applyStrategyCard(state, btn.dataset.pickStrat!);
+        audio.playQuestComplete();
+        this.enterHub();
+        if (card) this.toast(`🃏 已启用明日策略卡「${card.title}」！`, 'good');
+      });
     });
   }
 
@@ -700,10 +551,6 @@ class GameApp {
     if (this.kitchenEngine) {
       this.kitchenEngine.destroy();
       this.kitchenEngine = null;
-    }
-    if (this.raidEngine) {
-      this.raidEngine.destroy();
-      this.raidEngine = null;
     }
     if (this.stationBadgeTimer !== null) {
       window.clearInterval(this.stationBadgeTimer);

@@ -5,7 +5,11 @@ import { audio } from '../engine/audio';
 import {
   canCookRecipe,
   consumeRecipeIngredients,
+  ensureStaffState,
+  getActiveStrategyCard,
   getCookwareBonuses,
+  getDishEffectivePrice,
+  getDishStarLevel,
   getItemBuyPrice,
   getTodayEvent,
   grantPlayerXp,
@@ -249,6 +253,11 @@ export class Kitchen3DEngine {
   private prepSegmentSpan = 1.54;
   private prepBurstColor = '#F5B06B';
   private knifeChopAnim = 0;
+
+  // Live Staff Specialist Automation Timers
+  private staffBaristaTimer = 0;
+  private staffPrepTimer = 0;
+  private staffWokTimer = 0;
 
   // 5-Device Heat State
   public heatSlots: Record<HeatDevice, HeatSlot3D>;
@@ -1490,6 +1499,8 @@ export class Kitchen3DEngine {
 
     const sousBonus = this.state.hideout.sous_chef >= 4 ? 8 : 0;
     const palateBonus = this.state.skills.palate.level >= 51 ? 10 : this.state.skills.palate.level * 0.2;
+    const starBonus = (getDishStarLevel(this.state, wip.recipeId) - 1) * 3;
+    const prepStaffBonus = (ensureStaffState(this.state).prep_chef || 0) * 1.2;
     wip.finalScore = Math.max(
       35,
       Math.min(
@@ -1500,7 +1511,9 @@ export class Kitchen3DEngine {
             wip.assembleScore * 0.35 +
             wip.ingredientQualityBonus * 0.45 +
             sousBonus +
-            palateBonus
+            palateBonus +
+            starBonus +
+            prepStaffBonus
         )
       )
     );
@@ -1534,12 +1547,14 @@ export class Kitchen3DEngine {
 
     const recipe = pool[Math.floor(Math.random() * pool.length)];
     let archetype: CustomerArchetype = 'regular';
+    const strat = getActiveStrategyCard(this.state);
+    const staff = ensureStaffState(this.state);
     const r = Math.random();
     if (!first && this.state.day >= 2 && r < 0.08 + (ev.thiefChanceBoost || 0) * 0.25) archetype = 'thief';
-    else if (!first && ev.criticGuaranteed && !this.criticScore && this.shiftElapsed > 25) archetype = 'critic';
+    else if (!first && (ev.criticGuaranteed || strat?.criticBonus) && !this.criticScore && this.shiftElapsed > 22) archetype = 'critic';
     else if (!first && (ev.deliverySurge ? r < 0.42 : r < 0.14)) archetype = 'delivery_rider';
     else if (!first && this.state.day >= 2 && r < 0.25) archetype = 'foodie_blogger';
-    else if (!first && this.state.reputation >= 80 && r < 0.34) archetype = 'vip_gourmet';
+    else if (!first && (this.state.reputation >= 80 || staff.maitre_d >= 2) && r < 0.34 + staff.maitre_d * 0.025) archetype = 'vip_gourmet';
 
     const modifier =
       recipe.modifiers.length > 0 && (this.state.day >= 2 || Math.random() < 0.5)
@@ -1692,8 +1707,17 @@ export class Kitchen3DEngine {
     this.rebuildReadyPass3D();
 
     const diningLv = this.state.hideout.dining_hall;
+    const strat = getActiveStrategyCard(this.state);
+    const staff = ensureStaffState(this.state);
     const qualityMult = score >= 95 ? 1.38 : score >= 90 ? 1.24 : score >= 80 ? 1.08 : 0.92;
-    const baseSale = Math.round(rec.basePrice * ord.priceMultiplier * qualityMult * (diningLv >= 4 ? 1.2 : 1));
+    const effectivePrice = getDishEffectivePrice(this.state, rec.id);
+    const baseSale = Math.round(
+      effectivePrice *
+        ord.priceMultiplier *
+        (strat?.priceMult || 1) *
+        qualityMult *
+        (diningLv >= 4 ? 1.2 : 1)
+    );
     if (score >= 78) {
       this.combo++;
       this.maxCombo = Math.max(this.maxCombo, this.combo);
@@ -1703,7 +1727,14 @@ export class Kitchen3DEngine {
       this.combo = 0;
     }
 
-    const tip = Math.round(baseSale * (0.12 + Math.min(0.45, this.combo * 0.05)) * (1 + this.state.skills.charisma.level * 0.012));
+    const maitreTipMult = 1 + (staff.maitre_d || 0) * 0.08;
+    const tip = Math.round(
+      baseSale *
+        (0.12 + Math.min(0.45, this.combo * 0.05)) *
+        (1 + this.state.skills.charisma.level * 0.012) *
+        maitreTipMult *
+        (strat?.tipMult || 1)
+    );
     this.dishesServed++;
     if (score >= 90) {
       this.perfectDishes++;
@@ -1729,10 +1760,22 @@ export class Kitchen3DEngine {
     this.addSkill('stamina', 7);
 
     const repGain = score >= 92 ? 6 : score >= 82 ? 3 : 1;
-    const totalRep = Math.round(repGain * (ord.archetype === 'critic' ? 4 : ord.archetype === 'foodie_blogger' ? 2.5 : 1));
+    const maitreRepMult = 1 + (staff.maitre_d || 0) * 0.05;
+    const totalRep = Math.round(
+      repGain * maitreRepMult * (ord.archetype === 'critic' ? 4 : ord.archetype === 'foodie_blogger' ? 2.5 : 1)
+    );
     this.repDelta += totalRep;
     this.state.reputation += totalRep;
-    if (ord.archetype === 'critic') this.criticScore = score;
+    if (ord.archetype === 'critic') {
+      this.criticScore = score;
+      if (strat?.criticBonus && score >= 85) {
+        this.state.money += 420;
+        this.tipsEarned += 420;
+        this.state.reputation += 30;
+        this.repDelta += 30;
+        this.cb.onToast('💎 名流评论家大赞！额外赏金 +¥420、声望 +30！', 'good');
+      }
+    }
     if (this.bossDuel) this.bossPlayerScore += Math.round(score * (1 + this.combo * 0.06));
 
     notifyQuestEvent(this.state, { type: 'serve_dish', cuisine: rec.cuisine, recipeId: rec.id, score });
@@ -1827,14 +1870,56 @@ export class Kitchen3DEngine {
     // 6. Update all 5 Live 3D Heat Fixtures!
     this.updateHeat3D(dt, t);
 
-    // 7. Customer Spawning & Patience
+    // 7. Customer Spawning, Patience & Live Staff Automation Helpers!
     const ev = getTodayEvent(this.state);
+    const strat = getActiveStrategyCard(this.state);
+    const staff = ensureStaffState(this.state);
     const maxConcurrent = Math.min(4, 2 + Math.floor(this.state.hideout.dining_hall / 2) + (this.state.day >= 3 ? 1 : 0));
     if (this.shiftElapsed < this.shiftDuration - 16) {
-      this.spawnCooldown -= dt;
+      this.spawnCooldown -= dt * (strat?.trafficMult || 1);
       if (this.spawnCooldown <= 0 && this.orders.length < maxConcurrent) {
         this.spawnCustomer(false);
-        this.spawnCooldown = Math.max(5.5, 12.5 - Math.min(4.2, this.state.day * 0.2));
+        this.spawnCooldown = Math.max(5.2, 12.5 - Math.min(4.2, this.state.day * 0.2));
+      }
+    }
+
+    // Live Staff 1: Auto-Barista (小霖) pours & serves drinks automatically!
+    if (staff.barista > 0) {
+      this.staffBaristaTimer += dt;
+      const interval = Math.max(3.5, 13 - staff.barista * 0.95);
+      if (this.staffBaristaTimer >= interval) {
+        const needy = this.orders.find((o) => o.sideItem && !o.sideServed && o.archetype !== 'thief');
+        if (needy) {
+          this.staffBaristaTimer = 0;
+          const dDef = DRINK_CATALOG.find((x) => x.id === needy.sideItem);
+          if (dDef) this.deliverSideToOrder(needy, dDef, true);
+        }
+      }
+    }
+
+    // Live Staff 2: Prep Apprentice (阿诚) automatically slices/rolls on the 3D cutting board!
+    if (staff.prep_chef > 0 && this.prepWip && this.prepWip.prepProgress < 1) {
+      this.staffPrepTimer += dt;
+      const interval = Math.max(0.9, 3.2 - staff.prep_chef * 0.23);
+      if (this.staffPrepTimer >= interval) {
+        this.staffPrepTimer = 0;
+        this.performPrepInteraction();
+      }
+    }
+
+    // Live Staff 3: Wok & Grill Guardian (王师傅 Lv.3+) automatically tosses wok / flips grill!
+    if (staff.wok_guard >= 3) {
+      this.staffWokTimer += dt;
+      const interval = Math.max(2.2, 6.2 - staff.wok_guard * 0.38);
+      if (this.staffWokTimer >= interval) {
+        if (this.heatSlots.wok.wip && this.heatSlots.wok.wip.wokTossCount < 4) {
+          this.staffWokTimer = 0;
+          if (!this.heatSlots.wok.oilAdded) this.actionWokOil();
+          else this.actionWokToss();
+        } else if (this.heatSlots.grill.wip && !this.heatSlots.grill.wip.flipped && this.heatSlots.grill.sideAHeat >= 48) {
+          this.staffWokTimer = 0;
+          this.actionFlipGrill();
+        }
       }
     }
 
@@ -1842,14 +1927,17 @@ export class Kitchen3DEngine {
     const diningLv = this.state.hideout.dining_hall;
     const secLv = this.state.hideout.security_counter;
     const rookieMult = this.state.day === 1 ? 0.52 : this.isForgiving() ? 0.68 : 1.0;
+    const baristaPatienceMult = Math.max(0.65, 1 - (staff.barista || 0) * 0.03);
     const decayFactor =
-      (Math.max(0.55, 1 - stressLv * 0.007 - diningLv * 0.05) / (ev.patienceMult || 1)) * rookieMult;
+      (Math.max(0.55, 1 - stressLv * 0.007 - diningLv * 0.05) / (ev.patienceMult || 1)) *
+      rookieMult *
+      baristaPatienceMult;
 
     let ordersChanged = false;
     for (let i = this.orders.length - 1; i >= 0; i--) {
       const ord = this.orders[i];
       ord.patience -= (100 / ord.maxPatienceSec) * decayFactor * dt;
-      if (ord.archetype === 'thief' && secLv >= 2 && ord.patience < 72) {
+      if (ord.archetype === 'thief' && (secLv >= 2 || staff.maitre_d >= 1) && ord.patience < 82) {
         this.catchThief(i, true);
         ordersChanged = true;
         continue;
@@ -1938,7 +2026,8 @@ export class Kitchen3DEngine {
       if (slot.wip.heatProgress >= rec.idealHeatMax) {
         const resist = Math.min(0.75, mods.burnResist / 100 + heatLv * 0.008);
         const forgiveSlow = this.isForgiving() ? 0.45 : 1.0;
-        rate *= (1 - resist) * (sousLv >= 3 ? 0.45 : 0.85) * forgiveSlow;
+        const guardSlow = Math.max(0.4, 1 - (ensureStaffState(this.state).wok_guard || 0) * 0.06);
+        rate *= (1 - resist) * (sousLv >= 3 ? 0.45 : 0.85) * forgiveSlow * guardSlow;
       }
 
       if (dev === 'grill') {
@@ -1985,9 +2074,13 @@ export class Kitchen3DEngine {
         this.refs.pastaNoodlesGroup.rotation.y += dt * (1.4 + slot.tossAnim * 6);
       }
 
-      // Compute live Heat Score
+      // Compute live Heat Score (boosted by Cookware Mods, Wok Guardian & Strategy Card!)
+      const stratCard = getActiveStrategyCard(this.state);
+      const wokGuardLv = ensureStaffState(this.state).wok_guard || 0;
       const mid = (rec.idealHeatMin + rec.idealHeatMax) / 2;
-      const half = ((rec.idealHeatMax - rec.idealHeatMin) / 2) * (1 + mods.sweetSpot / 100 + heatLv * 0.01);
+      const half =
+        ((rec.idealHeatMax - rec.idealHeatMin) / 2) *
+        (1 + (mods.sweetSpot + (stratCard?.sweetSpotBonus || 0) + wokGuardLv * 4) / 100 + heatLv * 0.01);
       const dist = Math.abs(slot.wip.heatProgress - mid);
       let sc = dist <= half ? 96 - (dist / Math.max(1, half)) * 8 : Math.max(25, 86 - (dist - half) * 2.2);
       if (dev === 'wok') {
@@ -2036,8 +2129,10 @@ export class Kitchen3DEngine {
   }
 
   private addSkill(id: SkillId, xp: number): void {
-    grantSkillXp(this.state, id, xp);
-    this.skillGains[id] = (this.skillGains[id] || 0) + xp;
+    const mult = getActiveStrategyCard(this.state)?.skillXpMult || 1;
+    const finalXp = Math.round(xp * mult);
+    grantSkillXp(this.state, id, finalXp);
+    this.skillGains[id] = (this.skillGains[id] || 0) + finalXp;
   }
 
   public getStationAlerts(): Record<StationId, string> {

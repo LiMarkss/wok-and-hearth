@@ -2,14 +2,15 @@ import { getItemSvgIcon } from '../canvas/foodRenderer';
 import { ITEMS, RARITY_COLORS, RARITY_LABELS } from '../data/ingredients';
 import {
   ACHIEVEMENTS,
+  BANQUET_TEMPLATES,
   BOSS_DUELS,
   COOKWARE_MODS,
   CRAFT_RECIPES,
   HIDEOUT_MODULES,
   MOD_MAP,
   QUESTS,
-  RAID_MAPS,
   SKILLS,
+  STAFF_ROSTER,
   TRADERS,
   TRADER_MAP,
 } from '../data/progression';
@@ -17,19 +18,31 @@ import { CUISINE_META, RECIPE_MAP, RECIPES } from '../data/recipes';
 import { audio } from '../engine/audio';
 import { exportSaveCode, importSaveCode, saveGameToStorage } from '../engine/save';
 import {
+  acceptBanquetContract,
   acceptQuest,
   buyAndEquipMod,
   buyRecipeUnlock,
   canCookRecipe,
+  claimBanquetReward,
   completeQuest,
+  ensureDailyExchangeInitialized,
+  ensureStaffState,
+  getActiveStrategyCard,
   getAvailableQuestsForTrader,
   getChapterInfo,
   getCookwareBonuses,
+  getDishEffectivePrice,
+  getDishStarLevel,
+  getDishUpgradeCost,
   getItemBuyPrice,
+  getStaffNextCost,
   getTodayEvent,
   getTraderLL,
+  hireOrUpgradeStaff,
   isQuestReadyToComplete,
+  purchaseAuctionLot,
   startHideoutCraft,
+  upgradeDishMasteryStar,
   upgradeHideoutModule,
   xpForNextSkillLevel,
 } from '../engine/state';
@@ -41,14 +54,15 @@ import {
   GameState,
   HideoutModuleId,
   ModSlot,
-  RaidMapDef,
+  StaffId,
   TraderId,
 } from '../types';
 import { renderStashWorkspace } from './stashUI';
 
 export type HubTab =
   | 'dashboard'
-  | 'raids'
+  | 'exchange'
+  | 'staff'
   | 'stash'
   | 'hideout'
   | 'traders'
@@ -58,7 +72,6 @@ export type HubTab =
 
 export interface HubActions {
   onStartService: (boss?: BossDuelDef) => void;
-  onStartRaid: (map: RaidMapDef) => void;
   onOpenGuide: () => void;
   onStateUpdated: () => void;
   onToast: (msg: string, tone?: 'info' | 'good' | 'warn') => void;
@@ -112,15 +125,25 @@ export class HubUIController {
       isQuestReadyToComplete(this.state, id)
     ).length;
 
+    ensureDailyExchangeInitialized(this.state);
+    const staffState = ensureStaffState(this.state);
+    const hiredCount = Object.values(staffState).filter((lv) => lv > 0).length;
+    const availLots = (this.state.dailyAuctionLots || []).filter((l) => !l.bought && this.state.level >= l.unlockLevel).length;
+    const banquetReady =
+      this.state.activeBanquet &&
+      !this.state.activeBanquet.claimed &&
+      this.state.activeBanquet.progress >= this.state.activeBanquet.requiredDishes;
+
     const tabs: { id: HubTab; icon: string; label: string; badge?: string }[] = [
       { id: 'dashboard', icon: '🏮', label: '营业筹备' },
-      { id: 'raids', icon: '🎒', label: '早市远征', badge: this.state.raidTokensToday > 0 ? `${this.state.raidTokensToday}` : undefined },
+      { id: 'exchange', icon: '🏛️', label: '产地交易所', badge: banquetReady ? '领奖!' : availLots > 0 ? `${availLots}` : undefined },
+      { id: 'staff', icon: '👨‍🍳', label: '员工帮手', badge: hiredCount > 0 ? `${hiredCount}/4` : '新' },
       { id: 'stash', icon: '📦', label: '格子冷库' },
-      { id: 'hideout', icon: '🏗️', label: '藏身处与工坊', badge: this.state.activeCrafts.length > 0 ? `${this.state.activeCrafts.length}` : undefined },
+      { id: 'hideout', icon: '🏗️', label: '藏身处工坊', badge: this.state.activeCrafts.length > 0 ? `${this.state.activeCrafts.length}` : undefined },
       { id: 'traders', icon: '🤝', label: '商人任务', badge: readyQuestCount > 0 ? `✔${readyQuestCount}` : undefined },
-      { id: 'modding', icon: '🛠️', label: '厨具改装台' },
+      { id: 'modding', icon: '🛠️', label: '厨具改装' },
       { id: 'cookbook', icon: '📖', label: '三系菜谱' },
-      { id: 'skills', icon: '⭐', label: '技能与成就' },
+      { id: 'skills', icon: '⭐', label: '技能成就' },
     ];
 
     this.container.innerHTML = `
@@ -167,7 +190,8 @@ export class HubUIController {
 
     const content = this.container.querySelector<HTMLElement>('#hub-content-area')!;
     if (this.currentTab === 'dashboard') this.renderDashboard(content);
-    else if (this.currentTab === 'raids') this.renderRaids(content);
+    else if (this.currentTab === 'exchange') this.renderExchange(content);
+    else if (this.currentTab === 'staff') this.renderStaff(content);
     else if (this.currentTab === 'stash') {
       this.cleanupStash = renderStashWorkspace(
         content,
@@ -200,11 +224,13 @@ export class HubUIController {
         const inMenu = this.state.activeMenu.includes(rec.id);
         const ready = canCookRecipe(this.state, rec.id);
         const cMeta = CUISINE_META[rec.cuisine];
+        const star = getDishStarLevel(this.state, rec.id);
+        const effPrice = getDishEffectivePrice(this.state, rec.id);
         return `
           <div class="menu-pick-card ${inMenu ? 'active' : ''}" data-recipe-toggle="${rec.id}">
             <div class="mpc-top">
-              <span class="cuisine-dot" style="background:${cMeta.color}">${cMeta.short}</span>
-              <span class="mpc-price">¥${rec.basePrice}</span>
+              <span class="cuisine-dot" style="background:${cMeta.color}">${cMeta.short} · ${'★'.repeat(star)}</span>
+              <span class="mpc-price">¥${effPrice}</span>
             </div>
             <div class="mpc-body-row">
               <img class="mpc-dish-thumb" src="assets/food/dishes/${rec.id}.png" alt="${rec.name}" />
@@ -259,6 +285,12 @@ export class HubUIController {
 
     const forgiving = this.state.settings.forgivenessMode !== false;
     const coachOn = this.state.settings.showTutorialHints;
+    const activeStrat = getActiveStrategyCard(this.state);
+    const stratBanner = activeStrat
+      ? `<div class="strat-active-pill" style="border-color:${activeStrat.color}">
+           <span>${activeStrat.icon} <strong>今日生效策略卡：${activeStrat.title}</strong> — ${activeStrat.desc}</span>
+         </div>`
+      : '';
     const beginnerCard =
       this.state.day <= 3 || coachOn
         ? `
@@ -268,8 +300,8 @@ export class HubUIController {
               <p class="muted-sm">
                 ${
                   this.state.day === 1
-                    ? '原料已帮你备齐！建议直接点下方【🔥 立即开门营业】跟着屏幕亮黄引导做出第一道菜；打烊后再去「早市远征」摸金与升级藏身处。'
-                    : '营业前可先去「早市远征」搜刮稀有原产地食材（放进安全箱永不丢失），再回「商人任务 / 藏身处」不断壮大食肆！'
+                    ? '原料已帮你备齐！建议直接点下方【🔥 立即开门营业】跟着亮黄引导做出第一道 3D 料理；赚到钱后即可招募员工帮手、在产地交易所低买高卖、升星招牌菜与扩建后厨！'
+                    : '赚到营业利润后，去「👨‍🍳 员工帮手」雇佣自动打饮品/切配帮手，去「🏛️ 产地交易所」拍下原产地金标珍品与私宴合约，或在「📖 三系菜谱」给招牌菜升星涨价！'
                 }
               </p>
             </div>
@@ -284,6 +316,7 @@ export class HubUIController {
     root.innerHTML = `
       <div class="dash-grid">
         ${beginnerCard}
+        ${stratBanner}
         <div class="event-hero-card">
           <div class="event-icon">${ev.icon}</div>
           <div class="event-body">
@@ -293,7 +326,8 @@ export class HubUIController {
           </div>
           <div class="event-cta">
             <button class="btn-primary btn-lg" id="dash-start-btn">🔥 立即开门营业</button>
-            <button class="btn-secondary btn-sm" id="dash-goto-raid">🎒 先去凌晨早市扫货 (${this.state.raidTokensToday})</button>
+            <button class="btn-secondary btn-sm" id="dash-goto-exchange">🏛️ 产地交易所 & 拍卖行</button>
+            <button class="btn-secondary btn-sm" id="dash-goto-staff">👨‍🍳 雇佣/升级员工帮手</button>
           </div>
         </div>
 
@@ -358,7 +392,8 @@ export class HubUIController {
     `;
 
     root.querySelector('#dash-start-btn')?.addEventListener('click', () => this.actions.onStartService());
-    root.querySelector('#dash-goto-raid')?.addEventListener('click', () => this.setTab('raids'));
+    root.querySelector('#dash-goto-exchange')?.addEventListener('click', () => this.setTab('exchange'));
+    root.querySelector('#dash-goto-staff')?.addEventListener('click', () => this.setTab('staff'));
     root.querySelector('#dash-open-guide')?.addEventListener('click', () => this.actions.onOpenGuide());
     root.querySelector('#dash-toggle-forgive')?.addEventListener('click', () => {
       this.state.settings.forgivenessMode = this.state.settings.forgivenessMode === false ? true : false;
@@ -466,43 +501,281 @@ export class HubUIController {
   }
 
   // ==========================================================================
-  // TAB 2: 凌晨早市「撤离式」食材远征 (6 Extraction Maps)
+  // TAB 2: 产地食材交易所 & 珍品拍卖行 & VIP 私宴合约 (Tarkov Flea Market!)
   // ==========================================================================
-  private renderRaids(root: HTMLElement): void {
+  private renderExchange(root: HTMLElement): void {
+    ensureDailyExchangeInitialized(this.state);
+    const lots = this.state.dailyAuctionLots || [];
+    const strat = getActiveStrategyCard(this.state);
+    const disc = strat?.marketDiscount || 1;
+    const bq = this.state.activeBanquet;
+
+    // 1. VIP Banquet Contract Panel
+    const banquetHtml = bq
+      ? `
+        <div class="banquet-active-card ${bq.progress >= bq.requiredDishes ? 'ready' : ''}">
+          <div>
+            <div class="event-kicker">📜 进行中的 VIP 外烩私宴 · ${bq.client}</div>
+            <h3>${bq.title}</h3>
+            <p class="muted-sm">营业期间累计出餐 <strong>${CUISINE_META[bq.cuisine].name}</strong>：<strong>${bq.progress} / ${bq.requiredDishes} 道</strong></p>
+            <div class="stat-track" style="margin-top:6px;max-width:340px;"><div class="stat-fill" style="width:${Math.min(100, Math.round((bq.progress / bq.requiredDishes) * 100))}%;background:#F2C14E"></div></div>
+          </div>
+          <div class="bq-right">
+            <div class="muted-sm">酬金 ¥${bq.rewardMoney} · 声望 +${bq.rewardRep} · ${ITEMS[bq.rewardItemId]?.name}×${bq.rewardItemQty} (金标)</div>
+            ${
+              bq.progress >= bq.requiredDishes
+                ? `<button class="btn-launch-inline" id="btn-claim-banquet">🎉 交付私宴领大奖</button>`
+                : `<button class="btn-primary btn-sm" id="btn-go-cook-banquet">🔥 立即去营业做菜</button>`
+            }
+          </div>
+        </div>
+      `
+      : `
+        <div class="banquet-grid">
+          ${BANQUET_TEMPLATES.map((t) => {
+            const locked = this.state.day < t.minDay;
+            return `
+              <div class="banquet-offer ${locked ? 'locked' : ''}">
+                <div class="bo-top">
+                  <span class="cuisine-dot" style="background:${CUISINE_META[t.cuisine].color}">${CUISINE_META[t.cuisine].short}</span>
+                  <strong>${t.title}</strong>
+                </div>
+                <div class="muted-sm">委托方：${t.client} · 需出餐 ${t.requiredDishes} 道${CUISINE_META[t.cuisine].short}</div>
+                <div class="bo-rew">奖 ¥${t.rewardMoney} + 声望 ${t.rewardRep} + ${ITEMS[t.rewardItemId]?.name}×${t.rewardItemQty}</div>
+                ${
+                  locked
+                    ? `<span class="pill-lock">第 ${t.minDay} 天开放</span>`
+                    : `<button class="btn-secondary btn-xs" data-accept-bq="${t.id}">📜 接下私宴合约</button>`
+                }
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+    // 2. Live Commodity Price Ticker (Buy Low / Sell High Flea Market!)
+    const tickerRows = Object.entries(this.state.priceModifiers)
+      .map(([itemId, mult]) => {
+        const def = ITEMS[itemId];
+        if (!def) return '';
+        const buyP = Math.max(2, Math.round(def.basePrice * mult * disc));
+        const sellP = Math.max(2, Math.round(def.sellPrice * mult));
+        const owned = countItemInState(this.state, itemId);
+        const stock = this.state.dailyMarketStock?.[itemId] ?? 5;
+        const pct = Math.round((mult - 1) * 100);
+        const isDip = pct < 0;
+        return `
+          <div class="ticker-row ${isDip ? 'dip' : 'spike'}">
+            <img src="${getItemSvgIcon(def)}" class="tk-ico" />
+            <div class="tk-info">
+              <div class="tk-name">${def.name} <span class="tk-trend ${isDip ? 'down' : 'up'}">${isDip ? `📉 抄底 ${pct}%` : `📈 紧缺 +${pct}%`}</span></div>
+              <div class="muted-sm">进价 ¥${buyP} · 回收 ¥${sellP} · 现货 ${stock} · 仓库有 ${owned}</div>
+            </div>
+            <div class="tk-acts">
+              <button class="btn-primary btn-xs" data-mkt-buy="${itemId}" ${stock <= 0 || this.state.money < buyP ? 'disabled' : ''}>买1 (¥${buyP})</button>
+              <button class="btn-secondary btn-xs" data-mkt-sell="${itemId}" ${owned <= 0 ? 'disabled' : ''}>卖1 (+¥${sellP})</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    // 3. 6 Global Origin-Certified Gold-Badge (FIR) Auction Channels
+    const lotsHtml = lots
+      .map((lot) => {
+        const locked = this.state.level < lot.unlockLevel;
+        const finalPrice = Math.max(50, Math.round(lot.price * disc));
+        return `
+          <div class="raid-map-card ${locked || lot.bought ? 'locked' : ''}" style="border-top:4px solid ${lot.accent}">
+            <div class="rm-head">
+              <div>
+                <h3>${lot.channelName}</h3>
+                <div class="muted-sm">${lot.title}</div>
+              </div>
+              <span class="pill-ok" style="font-size:11px;">⭐ 全金标 FIR</span>
+            </div>
+            <div class="rm-loot-row">
+              <div class="muted-sm" style="margin-bottom:4px;">本批直采货箱清单（含藏身处零件与珍品）：</div>
+              <div class="loot-chips">
+                ${lot.items
+                  .map((it) => {
+                    const def = ITEMS[it.itemId];
+                    return `<span class="loot-chip" style="border-color:${RARITY_COLORS[def?.rarity || 'common']}">${def?.name} ×${it.qty}</span>`;
+                  })
+                  .join('')}
+              </div>
+            </div>
+            <div class="rm-foot">
+              <strong>直采价 ¥${finalPrice}</strong>
+              ${
+                lot.bought
+                  ? `<span class="pill-ok">✔ 今日已拍得</span>`
+                  : locked
+                  ? `<span class="pill-lock">🔒 需主厨 Lv.${lot.unlockLevel}</span>`
+                  : `<button class="btn-primary btn-sm" data-buy-lot="${lot.id}" ${this.state.money < finalPrice ? 'disabled' : ''}>🏛️ 立即直采入库</button>`
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
     root.innerHTML = `
       <div class="section-head">
         <div>
-          <h2>🎒 凌晨早市远征（塔科夫式搜刮与撤离玩法！）</h2>
-          <p class="muted-sm">今日剩余远征次数：<strong>${this.state.raidTokensToday} / 2</strong> · 所有带出物品均获得「原产地金标(FIR)」，珍品可存入安全冷鲜箱永不丢失！</p>
+          <h2>🏛️ 食材期货交易所 & 产地直采拍卖行</h2>
+          <p class="muted-sm">像塔科夫跳蚤市场一样低买高卖赚差价、拍下带「原产地金标(FIR)」的稀缺珍品与藏身处建造零件，并承接高额 VIP 私宴合约！</p>
         </div>
       </div>
-      <div class="raid-map-grid">
-        ${RAID_MAPS.map((m) => {
-          const locked = this.state.level < m.unlockLevel;
-          const lootIcons = m.lootPool
-            .slice(-5)
-            .map((l) => `<span class="loot-chip" style="border-color:${RARITY_COLORS[ITEMS[l.itemId]?.rarity || 'common']}">${ITEMS[l.itemId]?.name}</span>`)
-            .join('');
+
+      <section class="panel-box" style="margin-bottom:16px;">
+        <div class="panel-head"><h3>📜 VIP 外烩私宴合约（营业顺手完成，狂赚声望与金标珍品）</h3></div>
+        ${banquetHtml}
+      </section>
+
+      <section class="panel-box" style="margin-bottom:16px;">
+        <div class="panel-head">
+          <div>
+            <h3>🏛️ 六大全球产地直采通道（每日刷新全金标 FIR 珍品箱）</h3>
+            <p class="muted-sm">直采成交可推进商人任务、提升「食材鉴赏」技能，顶级珍品自动优先存入恒温保险柜防腐！</p>
+          </div>
+        </div>
+        <div class="raid-map-grid">${lotsHtml}</div>
+      </section>
+
+      <section class="panel-box">
+        <div class="panel-head">
+          <div>
+            <h3>📈 今日实时食材期货行情（逢低囤冷库 · 逢高抛售赚差价）</h3>
+            <p class="muted-sm">每日开盘价格剧烈波动；冷库等级越高，囤货保鲜时间越长！</p>
+          </div>
+        </div>
+        <div class="ticker-grid">${tickerRows}</div>
+      </section>
+    `;
+
+    root.querySelector('#btn-claim-banquet')?.addEventListener('click', () => {
+      const res = claimBanquetReward(this.state);
+      if (res.ok) {
+        audio.playQuestComplete();
+        this.actions.onToast(res.msg, 'good');
+        this.actions.onStateUpdated();
+        this.render();
+      }
+    });
+    root.querySelector('#btn-go-cook-banquet')?.addEventListener('click', () => this.actions.onStartService());
+    root.querySelectorAll<HTMLButtonElement>('[data-accept-bq]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const res = acceptBanquetContract(this.state, b.dataset.acceptBq!);
+        if (res.ok) {
+          audio.playDing();
+          this.actions.onToast(res.msg, 'good');
+          this.render();
+        } else {
+          audio.playError();
+          this.actions.onToast(res.msg, 'warn');
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-buy-lot]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const res = purchaseAuctionLot(this.state, b.dataset.buyLot!);
+        if (res.ok) {
+          audio.playQuestComplete();
+          this.actions.onToast(res.msg, 'good');
+          this.actions.onStateUpdated();
+          this.render();
+        } else {
+          audio.playError();
+          this.actions.onToast(res.msg, 'warn');
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-mkt-buy]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.mktBuy!;
+        const def = ITEMS[id];
+        const mult = this.state.priceModifiers[id] ?? 1;
+        const price = Math.max(2, Math.round(def.basePrice * mult * disc));
+        const stock = this.state.dailyMarketStock?.[id] ?? 0;
+        if (stock <= 0 || this.state.money < price) return;
+        const added = addItemToGrid(this.state.stash, id, 1, false, 100);
+        if (added <= 0) {
+          audio.playError();
+          this.actions.onToast('冷库已满，请先整理或升级冷库！', 'warn');
+          return;
+        }
+        this.state.money -= price;
+        if (this.state.dailyMarketStock) this.state.dailyMarketStock[id] = stock - 1;
+        saveGameToStorage(this.state);
+        audio.playCoin(1);
+        this.actions.onToast(`📉 抄底买入 ${def.name} ×1 (-¥${price})`, 'good');
+        this.actions.onStateUpdated();
+        this.render();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-mkt-sell]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.mktSell!;
+        const def = ITEMS[id];
+        const mult = this.state.priceModifiers[id] ?? 1;
+        const sellP = Math.max(2, Math.round(def.sellPrice * mult));
+        const ok = consumeItemFromState(this.state, id, 1);
+        if (!ok.ok) return;
+        this.state.money += sellP;
+        saveGameToStorage(this.state);
+        audio.playCoin(2);
+        this.actions.onToast(`📈 行情抛售 ${def.name} ×1 (+¥${sellP})`, 'good');
+        this.actions.onStateUpdated();
+        this.render();
+      });
+    });
+  }
+
+  // ==========================================================================
+  // TAB 3: 餐厅团队招募与自动化帮手 (Dave the Diver × PlateUp! 式养成!)
+  // ==========================================================================
+  private renderStaff(root: HTMLElement): void {
+    const staff = ensureStaffState(this.state);
+    root.innerHTML = `
+      <div class="section-head">
+        <div>
+          <h2>👨‍🍳 餐厅核心团队与后厨自动化帮手</h2>
+          <p class="muted-sm">雇佣并培养四位各怀绝技的餐厅伙伴，他们将在 3D 营业中实时为你自动打饮品、切配、看火颠勺与拦截逃单！</p>
+        </div>
+      </div>
+      <div class="staff-grid">
+        ${STAFF_ROSTER.map((s) => {
+          const lv = staff[s.id] || 0;
+          const isMax = lv >= s.maxLevel;
+          const locked = this.state.day < s.unlockDay;
+          const cost = getStaffNextCost(s.id, lv);
+          const pct = Math.round((lv / s.maxLevel) * 100);
           return `
-            <div class="raid-map-card ${locked ? 'locked' : ''}" style="border-top:4px solid ${m.palette.accent}">
-              <div class="rm-head">
-                <div>
-                  <h3>${m.name}</h3>
-                  <div class="muted-sm">${m.subtitle}</div>
+            <div class="staff-card ${lv > 0 ? 'hired' : ''}" style="border-top:4px solid ${s.color}">
+              <div class="sc-head">
+                <span class="sc-ico" style="background:${s.color}22;border-color:${s.color}">${s.icon}</span>
+                <div style="flex:1">
+                  <h3>${s.name}</h3>
+                  <div class="muted-sm">${s.role}</div>
                 </div>
-                <span class="diff-stars">${'★'.repeat(m.difficulty)}${'☆'.repeat(5 - m.difficulty)}</span>
+                <span class="pill-ok">${lv > 0 ? `Lv.${lv}/${s.maxLevel}` : '待招募'}</span>
               </div>
-              <p class="rm-desc">${m.desc}</p>
-              <div class="rm-loot-row">
-                <div class="muted-sm" style="margin-bottom:4px;">高价值产出预览：</div>
-                <div class="loot-chips">${lootIcons}</div>
-              </div>
-              <div class="rm-foot">
-                <span>⏱ ${m.durationSec}秒 · 入场费 ${m.entryFee > 0 ? `¥${m.entryFee}` : '免费'}</span>
+              <p class="muted-sm" style="margin:8px 0;">${s.bio}</p>
+              <div class="stat-track" style="margin:8px 0;"><div class="stat-fill" style="width:${pct}%;background:${s.color}"></div></div>
+              <div class="sc-perk">${s.perkSummary(lv)}</div>
+              <div class="sc-foot">
                 ${
-                  locked
-                    ? `<span class="pill-lock">🔒 需要主厨 Lv.${m.unlockLevel}</span>`
-                    : `<button class="btn-primary btn-sm" data-launch-raid="${m.id}" ${this.state.raidTokensToday <= 0 ? 'disabled' : ''}>🚀 出发搜刮</button>`
+                  isMax
+                    ? `<span class="pill-ok">👑 已达满级大师</span>`
+                    : locked
+                    ? `<span class="pill-lock">🔒 第 ${s.unlockDay} 天开放</span>`
+                    : `<button class="btn-primary btn-sm" data-hire-staff="${s.id}" ${this.state.money < cost ? 'disabled' : ''}>
+                         ${lv === 0 ? `🤝 聘请入职 (¥${cost})` : `⬆️ 培训升至 Lv.${lv + 1} (¥${cost})`}
+                       </button>`
                 }
               </div>
             </div>
@@ -511,23 +784,18 @@ export class HubUIController {
       </div>
     `;
 
-    root.querySelectorAll<HTMLButtonElement>('[data-launch-raid]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const map = RAID_MAPS.find((m) => m.id === btn.dataset.launchRaid);
-        if (!map) return;
-        if (this.state.raidTokensToday <= 0) {
-          this.actions.onToast('今日早市远征次数已用完，结束今日营业后次日凌晨刷新！', 'warn');
-          return;
-        }
-        if (this.state.money < map.entryFee) {
+    root.querySelectorAll<HTMLButtonElement>('[data-hire-staff]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const res = hireOrUpgradeStaff(this.state, b.dataset.hireStaff as StaffId);
+        if (res.ok) {
+          audio.playQuestComplete();
+          this.actions.onToast(res.msg, 'good');
+          this.actions.onStateUpdated();
+          this.render();
+        } else {
           audio.playError();
-          this.actions.onToast(`入场通行费不足（需要 ¥${map.entryFee}）`, 'warn');
-          return;
+          this.actions.onToast(res.msg, 'warn');
         }
-        this.state.money -= map.entryFee;
-        this.state.raidTokensToday--;
-        saveGameToStorage(this.state);
-        this.actions.onStartRaid(map);
       });
     });
   }
@@ -1140,14 +1408,17 @@ export class HubUIController {
           .map((r) => {
             const unlocked = this.state.unlockedRecipes.includes(r.id);
             const mast = this.state.recipeMastery[r.id];
+            const star = getDishStarLevel(this.state, r.id);
+            const effPrice = getDishEffectivePrice(this.state, r.id);
+            const upCost = getDishUpgradeCost(this.state, r.id);
             const cMeta = CUISINE_META[r.cuisine];
             const reqTraderOk = !r.unlockTrader || getTraderLL(this.state, r.unlockTrader.traderId) >= r.unlockTrader.ll;
             const canUnlock = !unlocked && this.state.level >= r.unlockReqLevel && reqTraderOk && this.state.money >= r.unlockCost;
             return `
               <div class="recipe-card ${unlocked ? 'unlocked' : 'locked'}" style="border-top:3px solid ${cMeta.color}">
                 <div class="rc-top">
-                  <span class="cuisine-dot" style="background:${cMeta.color}">${cMeta.short} · T${r.tier}</span>
-                  <strong class="rc-price">基准 ¥${r.basePrice}</strong>
+                  <span class="cuisine-dot" style="background:${cMeta.color}">${cMeta.short} · T${r.tier} ${unlocked ? `· ${'★'.repeat(star)}` : ''}</span>
+                  <strong class="rc-price">售价 ¥${unlocked ? effPrice : r.basePrice}</strong>
                 </div>
                 <div class="rc-header-row">
                   <img class="rc-dish-img" src="assets/food/dishes/${r.id}.png" alt="${r.name}" />
@@ -1165,7 +1436,14 @@ export class HubUIController {
                 <div class="rc-foot">
                   ${
                     unlocked
-                      ? `<span class="pill-ok">✔ 已学会 · 烹制 ${mast?.cooked || 0} 次 · 最高 ${mast?.bestScore || '--'} 分</span>`
+                      ? `<div class="rc-mastery-row">
+                           <span class="pill-ok">烹制 ${mast?.cooked || 0}次 · 最高 ${mast?.bestScore || '--'}分</span>
+                           ${
+                             star < 5
+                               ? `<button class="btn-secondary btn-xs" data-upgrade-dish="${r.id}" ${this.state.money < upCost ? 'disabled' : ''}>⭐ 升至 ${star + 1}★ (¥${upCost})</button>`
+                               : `<span class="pill-ok" style="color:#FFE066">👑 五星招牌</span>`
+                           }
+                         </div>`
                       : `<button class="btn-primary btn-xs" data-unlock-recipe="${r.id}" ${canUnlock ? '' : 'disabled'}>
                            📚 研习菜谱 (¥${r.unlockCost} · Lv.${r.unlockReqLevel}${r.unlockTrader ? ` · ${TRADER_MAP[r.unlockTrader.traderId].name}LL${r.unlockTrader.ll}` : ''})
                          </button>`
@@ -1189,6 +1467,21 @@ export class HubUIController {
     root.querySelectorAll<HTMLButtonElement>('[data-unlock-recipe]').forEach((b) => {
       b.addEventListener('click', () => {
         const res = buyRecipeUnlock(this.state, b.dataset.unlockRecipe!);
+        if (res.ok) {
+          audio.playQuestComplete();
+          this.actions.onToast(res.msg, 'good');
+          this.actions.onStateUpdated();
+          this.render();
+        } else {
+          audio.playError();
+          this.actions.onToast(res.msg, 'warn');
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-upgrade-dish]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const res = upgradeDishMasteryStar(this.state, b.dataset.upgradeDish!);
         if (res.ok) {
           audio.playQuestComplete();
           this.actions.onToast(res.msg, 'good');
@@ -1248,7 +1541,7 @@ export class HubUIController {
       <div class="section-head">
         <div>
           <h2>⭐ 塔科夫式实战熟练度技能（10大技能 Lv.0–51）</h2>
-          <p class="muted-sm">无需加点，每次切菜、颠勺、翻面、搜箱与建设藏身处都会真实锻炼对应技艺，满级解锁质变精英印章！</p>
+          <p class="muted-sm">无需加点，每次切菜、颠勺、翻面、产地直采与建设藏身处都会真实锻炼对应技艺，满级解锁质变精英印章！</p>
         </div>
       </div>
       <div class="skills-grid">${skillsHtml}</div>
@@ -1256,7 +1549,7 @@ export class HubUIController {
       <div class="section-head" style="margin-top:24px;">
         <div>
           <h2>🏆 米其林成就殿堂 (${this.state.unlockedAchievements.length} / ${ACHIEVEMENTS.length})</h2>
-          <p class="muted-sm">累计出餐 ${this.state.stats.totalDishes} 道 · 完美料理 ${this.state.stats.totalPerfect} 道 · 最高连击 ${this.state.stats.highestCombo} · 成功撤离 ${this.state.stats.successfulRaids} 次</p>
+          <p class="muted-sm">累计出餐 ${this.state.stats.totalDishes} 道 · 完美料理 ${this.state.stats.totalPerfect} 道 · 最高连击 ${this.state.stats.highestCombo} · 产地直采 ${this.state.stats.successfulRaids} 次</p>
         </div>
       </div>
       <div class="ach-grid">${achHtml}</div>

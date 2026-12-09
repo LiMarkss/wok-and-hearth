@@ -370,6 +370,65 @@ export interface BossDuelDef {
   avatarColor: string;
 }
 
+export type StaffId = 'barista' | 'prep_chef' | 'wok_guard' | 'maitre_d';
+
+export interface StaffDef {
+  id: StaffId;
+  name: string;
+  role: string;
+  icon: string;
+  color: string;
+  bio: string;
+  maxLevel: number;
+  hireCost: number;
+  upgradeBaseCost: number;
+  unlockDay: number;
+  perkSummary: (lv: number) => string;
+}
+
+export interface StrategyCardDef {
+  id: string;
+  title: string;
+  tag: string;
+  icon: string;
+  desc: string;
+  color: string;
+  tipMult?: number;
+  priceMult?: number;
+  sweetSpotBonus?: number;
+  skillXpMult?: number;
+  marketDiscount?: number;
+  trafficMult?: number;
+  criticBonus?: boolean;
+  instantFreshness?: boolean;
+}
+
+export interface DailyAuctionLot {
+  id: string;
+  channelId: RaidMapId;
+  channelName: string;
+  title: string;
+  accent: string;
+  unlockLevel: number;
+  price: number;
+  bought: boolean;
+  items: { itemId: string; qty: number; fir: boolean }[];
+}
+
+export interface BanquetContract {
+  id: string;
+  title: string;
+  client: string;
+  cuisine: CuisineType;
+  requiredDishes: number;
+  progress: number;
+  rewardMoney: number;
+  rewardRep: number;
+  rewardItemId: string;
+  rewardItemQty: number;
+  claimed: boolean;
+}
+
 export interface AchievementDef {
   id: string;
   title: string;
@@ -425,7 +484,15 @@ export interface GameState {
   // Unlocked & Equipped
   unlockedRecipes: string[];
   activeMenu: string[]; // recipes actively served today (up to 12)
-  recipeMastery: Record<string, { cooked: number; bestScore: number }>;
+  recipeMastery: Record<string, { cooked: number; bestScore: number; starLevel?: number }>;
+
+  // Staff Automation Specialists (Lv.0 = not hired, Lv.1..10 = active!)
+  staff?: Record<StaffId, number>;
+  // Daily PlateUp-style Strategy Card & Culinary Commodity Exchange
+  activeStrategyCardId?: string;
+  dailyAuctionLots?: DailyAuctionLot[];
+  dailyMarketStock?: Record<string, number>;
+  activeBanquet?: BanquetContract | null;
 
   // Traders & Quests
   traders: Record<TraderId, { rep: number; spent: number; boughtToday: Record<string, number> }>;

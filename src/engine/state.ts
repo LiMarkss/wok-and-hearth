@@ -1,6 +1,7 @@
 import { ITEMS } from '../data/ingredients';
 import {
   ACHIEVEMENTS,
+  BANQUET_TEMPLATES,
   CHAPTER_TIERS,
   COOKWARE_MODS,
   CRAFT_RECIPES,
@@ -9,13 +10,17 @@ import {
   HIDEOUT_MODULES,
   MOD_MAP,
   QUESTS,
+  RAID_MAPS,
   SKILLS,
+  STAFF_ROSTER,
+  STRATEGY_CARDS,
   TRADER_MAP,
 } from '../data/progression';
 import { RECIPE_MAP, RECIPES } from '../data/recipes';
 import {
   CookwareType,
   CuisineType,
+  DailyAuctionLot,
   DailyEventDef,
   DaySettlement,
   GameState,
@@ -24,6 +29,8 @@ import {
   QuestDef,
   RaidMapId,
   SkillId,
+  StaffId,
+  StrategyCardDef,
   TraderId,
 } from '../types';
 import { addItemToGrid, consumeItemFromState, countItemInState, genUid } from './stash';
@@ -74,6 +81,11 @@ export function createInitialGameState(chefName = '阿火主厨', restaurantName
       'it_pomodoro',
     ],
     recipeMastery: {},
+    staff: { barista: 0, prep_chef: 0, wok_guard: 0, maitre_d: 0 },
+    activeStrategyCardId: undefined,
+    dailyAuctionLots: [],
+    dailyMarketStock: {},
+    activeBanquet: null,
 
     traders: {
       chen: { rep: 0.05, spent: 0, boughtToday: {} },
@@ -153,6 +165,7 @@ export function createInitialGameState(chefName = '阿火主厨', restaurantName
   }
   addItemToGrid(state.secureBox, 'soy_vinegar', 2, true, 100);
   addItemToGrid(state.secureBox, 'olive_oil', 1, true, 100);
+  refreshDailyExchangeAndAuctions(state);
 
   return state;
 }
@@ -197,6 +210,8 @@ export function getItemBuyPrice(state: GameState, itemId: string, traderId?: Tra
   const charismaLv = state.skills.charisma.level;
   const charismaDiscount = charismaLv >= 51 ? 0.85 : Math.max(0.86, 1 - charismaLv * 0.005);
   mult *= charismaDiscount;
+  const strat = getActiveStrategyCard(state);
+  if (strat?.marketDiscount) mult *= strat.marketDiscount;
   if (traderId === 'owl') mult *= 1.08;
   return Math.max(2, Math.round(def.basePrice * mult));
 }
@@ -428,6 +443,14 @@ export function notifyQuestEvent(
     | { type: 'raid_extract'; mapId: RaidMapId }
     | { type: 'boss_win'; bossId: string }
 ): void {
+  if (ev.type === 'serve_dish' && state.activeBanquet && !state.activeBanquet.claimed) {
+    if (state.activeBanquet.cuisine === ev.cuisine) {
+      state.activeBanquet.progress = Math.min(
+        state.activeBanquet.requiredDishes,
+        state.activeBanquet.progress + 1
+      );
+    }
+  }
   for (const [qId, prog] of Object.entries(state.activeQuests)) {
     const q = QUESTS.find((x) => x.id === qId);
     if (!q) continue;
@@ -640,13 +663,11 @@ export function finishDayAndAdvance(state: GameState, partial: Omit<DaySettlemen
     state.todayEventId = nextEv.id;
   }
 
-  // Market price jitter (-15% to +20% on random commodities)
-  state.priceModifiers = {};
-  const allIds = Object.keys(ITEMS);
-  for (let i = 0; i < 12; i++) {
-    const id = allIds[Math.floor(Math.random() * allIds.length)];
-    state.priceModifiers[id] = Number((0.84 + Math.random() * 0.36).toFixed(2));
-  }
+  // Reset daily strategy card (player drafts a fresh PlateUp!-style card on settlement!)
+  state.activeStrategyCardId = undefined;
+
+  // Refresh dynamic Commodity Exchange prices (-32% dip bargains to +48% scarcity spikes!) & 6 Origin Auctions!
+  refreshDailyExchangeAndAuctions(state);
 
   // Check quests ready
   const questsReady: string[] = [];
@@ -718,4 +739,226 @@ export function buyAndEquipMod(state: GameState, modId: string): { ok: boolean; 
   checkAchievements(state);
   saveGameToStorage(state);
   return { ok: true, msg: `已装配「${mod.name}」！` };
+}
+
+// ============================================================================
+// V7.0 Culinary Empire & Tarkov-Grade Progression Systems
+// (Staff Automation + Dish Star Research + Commodity Exchange & Auctions +
+//  VIP Banquet Contracts + PlateUp! Daily Strategy Cards)
+// ============================================================================
+
+export function ensureStaffState(state: GameState): Record<StaffId, number> {
+  if (!state.staff) {
+    state.staff = { barista: 0, prep_chef: 0, wok_guard: 0, maitre_d: 0 };
+  }
+  return state.staff;
+}
+
+export function getStaffNextCost(staffId: StaffId, currentLv: number): number {
+  const def = STAFF_ROSTER.find((s) => s.id === staffId);
+  if (!def) return 9999;
+  if (currentLv <= 0) return def.hireCost;
+  return Math.round(def.upgradeBaseCost * Math.pow(1.42, currentLv - 1));
+}
+
+export function hireOrUpgradeStaff(state: GameState, staffId: StaffId): { ok: boolean; msg: string } {
+  const def = STAFF_ROSTER.find((s) => s.id === staffId);
+  if (!def) return { ok: false, msg: '员工不存在' };
+  const staff = ensureStaffState(state);
+  const cur = staff[staffId] || 0;
+  if (state.day < def.unlockDay) return { ok: false, msg: `第 ${def.unlockDay} 天开放招募` };
+  if (cur >= def.maxLevel) return { ok: false, msg: '已达最高精通等级！' };
+  const cost = getStaffNextCost(staffId, cur);
+  if (state.money < cost) return { ok: false, msg: `资金不足（需要 ¥${cost}）` };
+  state.money -= cost;
+  staff[staffId] = cur + 1;
+  grantPlayerXp(state, 55 + cur * 25);
+  grantSkillXp(state, 'charisma', 14);
+  saveGameToStorage(state);
+  return {
+    ok: true,
+    msg: cur === 0 ? `🎉 已正式聘请「${def.name}」入职后厨！` : `✨「${def.name}」升至 Lv.${cur + 1}！`,
+  };
+}
+
+export function getDishStarLevel(state: GameState, recipeId: string): number {
+  const m = state.recipeMastery[recipeId];
+  return Math.max(1, Math.min(5, m?.starLevel || 1));
+}
+
+export function getDishEffectivePrice(state: GameState, recipeId: string): number {
+  const rec = RECIPE_MAP[recipeId];
+  if (!rec) return 30;
+  const star = getDishStarLevel(state, recipeId);
+  return Math.round(rec.basePrice * (1 + (star - 1) * 0.16));
+}
+
+export function getDishUpgradeCost(state: GameState, recipeId: string): number {
+  const rec = RECIPE_MAP[recipeId];
+  if (!rec) return 9999;
+  const star = getDishStarLevel(state, recipeId);
+  return Math.round(rec.basePrice * 3.6 * Math.pow(1.65, star - 1));
+}
+
+export function upgradeDishMasteryStar(state: GameState, recipeId: string): { ok: boolean; msg: string } {
+  const rec = RECIPE_MAP[recipeId];
+  if (!rec || !state.unlockedRecipes.includes(recipeId)) return { ok: false, msg: '请先解锁该菜谱' };
+  const cur = getDishStarLevel(state, recipeId);
+  if (cur >= 5) return { ok: false, msg: '已臻五星招牌巅峰！' };
+  const cost = getDishUpgradeCost(state, recipeId);
+  if (state.money < cost) return { ok: false, msg: `研发经费不足（需要 ¥${cost}）` };
+  state.money -= cost;
+  if (!state.recipeMastery[recipeId]) state.recipeMastery[recipeId] = { cooked: 0, bestScore: 0, starLevel: 1 };
+  state.recipeMastery[recipeId].starLevel = cur + 1;
+  grantPlayerXp(state, 45 + cur * 30);
+  grantSkillXp(state, 'palate', 16);
+  grantSkillXp(state, 'attention', 12);
+  saveGameToStorage(state);
+  return { ok: true, msg: `⭐「${rec.name}」升至 ${cur + 1}★ 招牌级！售价永久涨至 ¥${getDishEffectivePrice(state, recipeId)}！` };
+}
+
+export function getActiveStrategyCard(state: GameState): StrategyCardDef | null {
+  if (!state.activeStrategyCardId) return null;
+  return STRATEGY_CARDS.find((c) => c.id === state.activeStrategyCardId) || null;
+}
+
+export function applyStrategyCard(state: GameState, cardId: string): StrategyCardDef | null {
+  const card = STRATEGY_CARDS.find((c) => c.id === cardId);
+  if (!card) return null;
+  state.activeStrategyCardId = card.id;
+  if (card.instantFreshness) {
+    for (const inst of state.stash.items) inst.freshness = 100;
+    for (const inst of state.secureBox.items) inst.freshness = 100;
+  }
+  saveGameToStorage(state);
+  return card;
+}
+
+export function refreshDailyExchangeAndAuctions(state: GameState): void {
+  // 1. Dynamic Tarkov Flea Market style commodity fluctuations (-32% dip to +48% spike!)
+  state.priceModifiers = {};
+  state.dailyMarketStock = {};
+  const tradable = Object.values(ITEMS).filter((it) => it.basePrice > 0 && it.category !== 'hideout_part');
+  // Always seed 14 active ticker commodities (mix of bargain dips & hot scarcity spikes!)
+  for (let i = 0; i < 14; i++) {
+    const it = tradable[(state.day * 7 + i * 5) % tradable.length];
+    const isDip = i % 2 === 0;
+    const mult = isDip ? 0.68 + ((i * 7) % 16) / 100 : 1.18 + ((i * 11) % 30) / 100;
+    state.priceModifiers[it.id] = Number(mult.toFixed(2));
+    state.dailyMarketStock[it.id] = 4 + (i % 5);
+  }
+
+  // 2. 6 Global Origin-Certified Gold-Badge (FIR) Auction Lots (replaces clumsy walking raid!)
+  const attnLv = state.skills.attention.level;
+  const attnDisc = attnLv >= 51 ? 0.75 : Math.max(0.76, 1 - attnLv * 0.006);
+  const lots: DailyAuctionLot[] = RAID_MAPS.map((ch, idx) => {
+    const picked: { itemId: string; qty: number; fir: boolean }[] = [];
+    const pool = ch.lootPool;
+    const count = 3;
+    let rawVal = 0;
+    for (let k = 0; k < count; k++) {
+      const entry = pool[(state.day * 3 + idx * 5 + k * 2) % pool.length];
+      const qty = Math.max(1, entry.minQty);
+      picked.push({ itemId: entry.itemId, qty, fir: true });
+      rawVal += (ITEMS[entry.itemId]?.basePrice || 40) * qty;
+    }
+    const price = Math.max(85, Math.round(rawVal * 0.92 * attnDisc));
+    return {
+      id: `lot_d${state.day}_${ch.id}`,
+      channelId: ch.id,
+      channelName: ch.name.replace('凌晨早市', '鲜货直采行').replace('大集', '直采行').replace('拍卖场', '冷链直供行').replace('农集', '庄园直供行').replace('港口码头', '深海港口暗标').replace('黑市地宫', '顶级珍馐私拍'),
+      title: `${ch.subtitle} · 精选原产地金标直采箱`,
+      accent: ch.palette.accent,
+      unlockLevel: ch.unlockLevel,
+      price,
+      bought: false,
+      items: picked,
+    };
+  });
+  state.dailyAuctionLots = lots;
+}
+
+export function ensureDailyExchangeInitialized(state: GameState): void {
+  if (!state.dailyAuctionLots || state.dailyAuctionLots.length === 0) {
+    refreshDailyExchangeAndAuctions(state);
+  }
+}
+
+export function purchaseAuctionLot(state: GameState, lotId: string): { ok: boolean; msg: string } {
+  ensureDailyExchangeInitialized(state);
+  const lot = state.dailyAuctionLots?.find((l) => l.id === lotId);
+  if (!lot) return { ok: false, msg: '该拍品不存在' };
+  if (lot.bought) return { ok: false, msg: '今日该通道已成交，明日刷新新货！' };
+  if (state.level < lot.unlockLevel) return { ok: false, msg: `需要主厨等级 Lv.${lot.unlockLevel}` };
+  const strat = getActiveStrategyCard(state);
+  const finalPrice = Math.max(50, Math.round(lot.price * (strat?.marketDiscount || 1)));
+  if (state.money < finalPrice) return { ok: false, msg: `资金不足（需要 ¥${finalPrice}）` };
+
+  state.money -= finalPrice;
+  lot.bought = true;
+  const addedNames: string[] = [];
+  for (const it of lot.items) {
+    // Store ultra-rare items in Secure Vault first if room, else Cold Storage!
+    const def = ITEMS[it.itemId];
+    let rem = it.qty;
+    if (def && (def.rarity === 'epic' || def.rarity === 'legendary')) {
+      rem -= addItemToGrid(state.secureBox, it.itemId, rem, true, 100);
+    }
+    if (rem > 0) addItemToGrid(state.stash, it.itemId, rem, true, 100);
+    addedNames.push(`${def?.name || it.itemId}×${it.qty}`);
+  }
+  state.stats.totalRaids++;
+  state.stats.successfulRaids++;
+  grantPlayerXp(state, 70 + lot.unlockLevel * 12);
+  grantSkillXp(state, 'attention', 24);
+  grantSkillXp(state, 'charisma', 14);
+  notifyQuestEvent(state, { type: 'raid_extract', mapId: lot.channelId });
+  checkAchievements(state);
+  saveGameToStorage(state);
+  return { ok: true, msg: `🏛️ 竞拍成交！已入库金标货：${addedNames.join('、')}` };
+}
+
+export function acceptBanquetContract(state: GameState, tplId: string): { ok: boolean; msg: string } {
+  const tpl = BANQUET_TEMPLATES.find((b) => b.id === tplId);
+  if (!tpl) return { ok: false, msg: '合约不存在' };
+  if (state.day < tpl.minDay) return { ok: false, msg: `第 ${tpl.minDay} 天开放签约` };
+  if (state.activeBanquet && !state.activeBanquet.claimed) {
+    return { ok: false, msg: '请先完成或领奖当前进行中的私宴合约！' };
+  }
+  state.activeBanquet = {
+    id: tpl.id,
+    title: tpl.title,
+    client: tpl.client,
+    cuisine: tpl.cuisine,
+    requiredDishes: tpl.requiredDishes,
+    progress: 0,
+    rewardMoney: tpl.rewardMoney,
+    rewardRep: tpl.rewardRep,
+    rewardItemId: tpl.rewardItemId,
+    rewardItemQty: tpl.rewardItemQty,
+    claimed: false,
+  };
+  saveGameToStorage(state);
+  return { ok: true, msg: `📜 已签约「${tpl.title}」！营业中出餐对应菜系即可累计进度！` };
+}
+
+export function claimBanquetReward(state: GameState): { ok: boolean; msg: string } {
+  const bq = state.activeBanquet;
+  if (!bq || bq.claimed || bq.progress < bq.requiredDishes) {
+    return { ok: false, msg: '合约尚未达成目标！' };
+  }
+  bq.claimed = true;
+  state.money += bq.rewardMoney;
+  state.reputation += bq.rewardRep;
+  addItemToGrid(state.stash, bq.rewardItemId, bq.rewardItemQty, true, 100);
+  grantPlayerXp(state, 120);
+  grantSkillXp(state, 'charisma', 22);
+  syncMichelinStars(state);
+  checkAchievements(state);
+  state.activeBanquet = null;
+  saveGameToStorage(state);
+  return {
+    ok: true,
+    msg: `🎉 私宴完美交付！获得 ¥${bq.rewardMoney} + 声望 +${bq.rewardRep} + ${ITEMS[bq.rewardItemId]?.name}×${bq.rewardItemQty} (FIR)！`,
+  };
 }

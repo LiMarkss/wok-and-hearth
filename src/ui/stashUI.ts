@@ -169,8 +169,8 @@ export function renderStashWorkspace(
       <div class="stash-layout">
         <div class="stash-header">
           <div>
-            <h2>📦 冷库格子仓库与安全冷鲜箱</h2>
-            <p class="muted-sm">冷库等级 Lv.${state.hideout.cold_storage} · 库存总估值 <strong>¥${calcTotalValue()}</strong> · 带金标(✔)为早市直采或工坊自产珍品</p>
+            <h2>📦 冷库格子仓库与恒温珍品保险柜</h2>
+            <p class="muted-sm">冷库等级 Lv.${state.hideout.cold_storage} · 库存总估值 <strong>¥${calcTotalValue()}</strong> · 带金标(✔)为产地拍卖直采或工坊自产珍品</p>
           </div>
         </div>
         ${heldBanner}
@@ -179,7 +179,7 @@ export function renderStashWorkspace(
             ${renderGridHTML('stash', '主冷库货架', '升级「步入式冷库」可扩容至 10×14 格并减缓腐坏')}
           </div>
           <div class="stash-side">
-            ${renderGridHTML('secure', '🔒 安全冷鲜箱 (Secure Box)', '早市远征即使撤离失败，安全箱内的顶级珍品也绝不丢失！')}
+            ${renderGridHTML('secure', '🔒 恒温珍品保险柜 (Zero-Spoilage Vault)', '存入顶级白松露、熟成牛排与金标任务珍品，永久锁定 100% 新鲜度不腐坏！')}
             <div class="tarkov-panel" style="margin-top:14px;">
               <div class="tarkov-panel-head"><h3>🔍 物品检视台</h3></div>
               ${inspectHtml}
