@@ -1,0 +1,17 @@
+{
+  "name": "wok-and-hearth",
+  "version": "1.0.0",
+  "description": "烟火食肆：大厨传奇 - 中餐、美式快餐、意大利餐交互式烹饪与塔科夫式成长模拟经营游戏",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "npx tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  },
+  "dependencies": {
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0"
+  }
+}
